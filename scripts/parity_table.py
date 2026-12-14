@@ -11,6 +11,7 @@ what tolerance. Run after any change to a ``scripts/compare_<name>.py``.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -130,8 +131,15 @@ def run_compare(script: Path) -> str:
         "python",
         str(script),
     ]
+    # Pin CPU in the subprocess environment so the table is generated
+    # GPU-independently: without CUDA_VISIBLE_DEVICES='' JAX grabs a shared
+    # GPU and the float32 parity diffs of the scripts that do not pin
+    # themselves (transolver/sfno/ffno/dit/gnot/gaot) lift past tolerance.
+    env = dict(os.environ)
+    env.setdefault("CUDA_VISIBLE_DEVICES", "")
+    env.setdefault("OMP_NUM_THREADS", "10")
     proc = subprocess.run(
-        cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False
+        cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False, env=env
     )
     return proc.stdout + proc.stderr
 
