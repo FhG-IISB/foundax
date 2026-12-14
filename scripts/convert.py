@@ -109,6 +109,10 @@ def main() -> None:
             "dit",
             "gnot",
             "timesfm",
+            "uno",
+            "lno",
+            "afno",
+            "pderefiner",
         ],
         help="Model family to convert",
     )
@@ -187,6 +191,13 @@ def main() -> None:
         # Native HF checkpoint loaded by the Flax backend directly;
         # no msgpack conversion needed.
         print("  [convert] timesfm: native HF checkpoint — no msgpack needed")
+        code = 0
+    elif args.model in ("uno", "lno", "afno", "pderefiner"):
+        # Core architectures with in-memory weight transfer inside the
+        # compare script; no PT→msgpack conversion needed.
+        print(
+            f"  [convert] {args.model}: in-memory weight transfer — no msgpack needed"
+        )
         code = 0
     else:
         print(f"Unsupported model: {args.model}")

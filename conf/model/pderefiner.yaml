@@ -1,13 +1,16 @@
 name: pderefiner
-github_url: https://github.com/microsoft/pdearena
+# Oracle pinned at og_repos/pdearena (SHA 78a8b03, MIT, local-only).
+# verify.py's clone step derives og_repos/pderefiner from `name`, which
+# does not match the pinned clone dir, so github_url is intentionally unset
+# here: the clone step prints "no github_url configured — skipping" and the
+# compare step below points at the real pinned checkout instead.
+github_url: null
 hf_checkpoint: null            # no canonical published weights; seeded random weights, in-memory transfer
 compare_needs_pt_repo: true
 has_compare: true
 convert_extra_args: []          # no PT→msgpack conversion needed (in-memory weight transfer)
 compare_extra_args:
   # The oracle is pre-cloned at og_repos/pdearena (pinned 78a8b03).
-  # Note: verify.py's clone step would create og_repos/pdearena from `name`; the
-  # compare step points at the actual upstream dir name instead.
   #
   # Variants covered by scripts/compare_pderefiner.py:
   #   - pderefiner2d: oracle parity vs twod_unet.Unet (4 configs)

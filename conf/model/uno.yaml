@@ -1,5 +1,10 @@
 name: uno
-github_url: https://github.com/neuraloperator/neuraloperator
+# Oracle pinned at og_repos/neuraloperator (SHA a6648ee, MIT, local-only).
+# verify.py's clone step derives og_repos/uno from `name`, which does not
+# match the pinned clone dir, so github_url is intentionally unset here:
+# the clone step prints "no github_url configured — skipping" and the
+# compare step below points at the real pinned checkout instead.
+github_url: null
 hf_checkpoint: null
 compare_needs_pt_repo: true
 has_compare: true

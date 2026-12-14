@@ -1,13 +1,17 @@
 name: afno
-github_url: https://github.com/NVlabs/AFNO-transformer
+# Oracle pinned at og_repos/AFNO-transformer (SHA 941e924, CC BY-NC-SA 4.0,
+# LOCAL ORACLE ONLY — never vendored or redistributed).  verify.py's clone
+# step derives og_repos/afno from `name`, which does not match the pinned
+# clone dir, so github_url is intentionally unset here: the clone step
+# prints "no github_url configured — skipping" and the compare step below
+# points at the real pinned checkout instead.
+github_url: null
 hf_checkpoint: null            # no canonical published weights; seeded random weights, in-memory transfer
 compare_needs_pt_repo: true
 has_compare: true
 convert_extra_args: []          # no PT→msgpack conversion needed (in-memory weight transfer)
 compare_extra_args:
   # The oracle is pre-cloned at og_repos/AFNO-transformer (pinned 941e924).
-  # Note: verify.py's clone step would create og_repos/afno from `name`; the
-  # compare step points at the actual upstream dir name instead.
   #
   # Verified variants (scripts/compare_afno.py):
   #   afno2d — upstream-oracle parity (NVlabs AFNO2D).
