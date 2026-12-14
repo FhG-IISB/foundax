@@ -1,22 +1,25 @@
-"""PDERefiner -- conditioned 2-D U-Net denoiser + deterministic refinement loop.
+"""PDERefiner -- conditioned U-Net denoiser (1-D/2-D/3-D) + deterministic refinement loop.
 
 **Paper:** Lippe, Veeling, Perdikaris, Putzky, Welling, *"PDE-Refiner:
 Achieving Accurate Long Rollouts Using Neural PDE Solvers"* (NeurIPS
 2023). https://arxiv.org/abs/2308.05732
 
 This module ports the *learned part* of PDE-Refiner to Equinox: the
-conditioned 2-D U-Net denoiser and the deterministic DDPMScheduler
-refinement loop it is trained and sampled with.  The reference is the
-PyTorch implementation in the Microsoft ``pdearena`` repository (pinned
-commit ``78a8b03``, https://github.com/microsoft/pdearena, **MIT**),
-specifically:
+conditioned U-Net denoiser (1-D/2-D/3-D) and the deterministic
+DDPMScheduler refinement loop it is trained and sampled with.  The
+reference is the PyTorch implementation in the Microsoft ``pdearena``
+repository (pinned commit ``78a8b03``, https://github.com/microsoft/pdearena,
+**MIT**), specifically:
 
-* the conditioned denoiser ``pdearena.modules.conditioned.twod_unet.Unet``
-  with ``norm=True, mid_attn=True, use1x1=True`` and
-  ``param_conditioning="scalar"`` (the PDERefiner registry entry
-  ``Unetmodattn-64-1x1``-style configuration, which is what
-  ``pdearena.models.pderefiner.PDERefiner`` instantiates through
-  ``COND_MODEL_REGISTRY`` and calls as ``model(x_in, time=k*mult, z=cond)``);
+* the conditioned denoisers
+  ``pdearena.modules.conditioned.twod_unet.Unet`` (2-D) and
+  ``pdearena.modules.conditioned.oned_unet.Unet`` (1-D, the ``_mode='1D'``
+  path of ``pdearena.models.pderefiner.PDERefiner``).  The 2-D PDERefiner
+  configuration is ``norm=True, mid_attn=True, use1x1=True``,
+  ``param_conditioning="scalar"``; the 1-D defaults of :func:`pderefiner1d`
+  mirror the paper's Kuramoto-Sivashinsky 1-D benchmark configuration
+  (``Unetmod-1d-64``: 64 hidden channels, norm on, no mid-attention, no
+  1x1, ``param_conditioning="scalar_2"``, ``padding_mode="circular"``);
 * the deterministic refinement schedule from
   ``pdearena/models/pderefiner.py``: trained betas
   ``min_noise_std ** (k / num_refinement_steps)`` (``min_noise_std=4e-7``,
@@ -27,15 +30,26 @@ specifically:
 
 Numerical parity against the upstream PyTorch model (tensor-by-tensor
 weight transfer, identical input) is verified by
-``scripts/compare_pderefiner.py``; this module is an independent
-re-implementation and never copies upstream source.
+``scripts/compare_pderefiner.py`` for the 2-D and 1-D variants; this
+module is an independent re-implementation and never copies upstream
+source.
+
+**3-D variant (experimental).**  ``pderefiner3d`` / ``CondUnet3D`` has **no
+upstream oracle** -- pdearena has no conditioned 3-D U-Net (its
+``threed.py`` is a Maxwell-ResNet, a different architecture).  It is
+verified only against an independently written naive PyTorch reference
+(the 2-D upstream code generalized to 3-D axes) in the compare script,
+and must be treated as **experimental**: *(experimental -- no upstream
+oracle; naive-reference parity)*.
 
 Conventions (foundax): one unbatched channel-last sample.  The denoiser
-input is ``x`` of shape ``(T_in, H, W, C_in)`` (time-leading,
-channel-last); ``time`` is the *already scaled* diffusion time
-(``k * 1000/num_refinement_steps``, a scalar) and ``z`` the scalar PDE
-parameter (or ``None``).  The output is ``(T_out, H, W, C_out)`` with
-``T_out = time_future``.
+input is ``x`` of shape ``(T_in, *spatial, C_in)`` (time-leading,
+channel-last; spatial is ``(L,)`` for 1-D, ``(H, W)`` for 2-D,
+``(D, H, W)`` for 3-D); ``time`` is the *already scaled* diffusion time
+(``k * 1000/num_refinement_steps``, a scalar) and ``z`` the PDE
+parameter(s) (a scalar for ``"scalar"`` conditioning, a length-``n``
+vector for ``"scalar_n"``, or ``None``).  The output is
+``(T_out, *spatial, C_out)`` with ``T_out = time_future``.
 
 .. note::
 
@@ -50,18 +64,17 @@ Usage::
 
     import jax
     import jax.numpy as jnp
-    from foundax.architectures.pderefiner import pderefiner2d
+    from foundax.architectures.pderefiner import pderefiner2d, pderefiner1d
 
     model = pderefiner2d(key=jax.random.PRNGKey(0))
     z = 0.001                                                    # viscosity
-    # one denoising step at diffusion time t=2 (scaled); x is the full model
-    # input (time_history steps, i.e. history + noised future concatenated):
     x_in = jax.random.normal(jax.random.PRNGKey(1), (2, 16, 16, 1))
     pred = model.denoise(x_in, time=2 * model.time_multiplier, z=z)  # (1, 16, 16, 1)
-    # full deterministic refinement (3 steps) from the history only
-    # (time_history - time_future steps); noise is drawn from the key:
-    x_hist = jax.random.normal(jax.random.PRNGKey(2), (1, 16, 16, 1))
-    y = model.refine(x_hist, z, key=jax.random.PRNGKey(3))         # (1, 16, 16, 1)
+
+    ks1d = pderefiner1d(key=jax.random.PRNGKey(0))   # KS-1D config (scalar_2, circular)
+    z2 = jnp.array([0.001, 0.002])                   # viscosity, forcing amplitude
+    x_1d = jax.random.normal(jax.random.PRNGKey(1), (2, 128, 1))
+    pred1 = ks1d.denoise(x_1d, time=2 * ks1d.time_multiplier, z=z2)  # (1, 128, 1)
 """
 
 from __future__ import annotations
@@ -121,58 +134,84 @@ class _TimeEmbed(eqx.Module):
         return self.linear2(_gelu_exact(self.linear1(emb)))
 
 
-class _Conv2d(eqx.Module):
-    """2-D convolution on NHWC data with explicit integer padding (torch-style).
+def _dim_numbers(ndim: int) -> Tuple[str, str, str]:
+    """jax ``conv_general_dilated`` dimension numbers for one channel-last sample."""
+    return {
+        1: ("NWC", "WIO", "NWC"),
+        2: ("NHWC", "HWIO", "NHWC"),
+        3: ("NHWDC", "HWDIO", "NHWDC"),
+    }[ndim]
 
-    Weight layout ``(kH, kW, in, out)`` matches the foundax convention
-    (and the ``scripts/_pt2eqx.py`` copiers); the padding is applied as
-    ``pad`` zeros on both sides of each spatial axis, exactly like
-    ``torch.nn.Conv2d(..., padding=pad)`` (jax ``"SAME"`` would pad
-    asymmetrically for stride 2).
+
+class _Conv(eqx.Module):
+    """nd-D convolution on channel-last data with explicit padding (torch-style).
+
+    Weight layout ``(k..., in, out)`` (spatial kernel dims first) matches the
+    foundax convention and the ``scripts/_pt2eqx.py`` copiers.  With
+    ``padding_mode="zeros"`` the padding is applied as ``pad`` zeros on both
+    sides of each spatial axis, exactly like ``torch.nn.ConvNd(..., padding=pad)``
+    (jax ``"SAME"`` would pad asymmetrically for stride 2).  With
+    ``padding_mode="circular"`` the input is wrap-padded by ``pad`` on both
+    sides and a VALID convolution runs -- numerically identical to
+    ``torch.nn.ConvNd(..., padding_mode="circular")`` (used by the pdearena
+    Kuramoto-Sivashinsky 1-D benchmark).
     """
 
-    weight: jnp.ndarray  # (kH, kW, in, out)
+    weight: jnp.ndarray  # (k..., in, out)
     bias: Optional[jnp.ndarray]
-    kernel: Tuple[int, int] = eqx.field(static=True)
-    strides: Tuple[int, int] = eqx.field(static=True)
+    kernel: Tuple[int, ...] = eqx.field(static=True)
+    strides: Tuple[int, ...] = eqx.field(static=True)
     pad: int = eqx.field(static=True)
+    padding_mode: str = eqx.field(static=True)
+    ndim: int = eqx.field(static=True)
 
     def __init__(
         self,
         in_channels: int,
         out_channels: int,
-        kernel_size: Union[int, Tuple[int, int]] = (3, 3),
-        strides: Tuple[int, int] = (1, 1),
+        kernel_size: Union[int, Tuple[int, ...]] = 3,
+        strides: Union[int, Tuple[int, ...]] = 1,
         pad: int = 0,
         use_bias: bool = True,
+        padding_mode: str = "zeros",
+        ndim: int = 2,
         *,
         key,
     ):
-        kh = kw = kernel_size if isinstance(kernel_size, int) else kernel_size[0]
-        if not isinstance(kernel_size, int):
-            kw = kernel_size[1]
-        self.kernel = (kh, kw)
-        self.strides = strides
+        ks = (kernel_size,) * ndim if isinstance(kernel_size, int) else tuple(kernel_size)
+        ss = (strides,) * ndim if isinstance(strides, int) else tuple(strides)
+        if len(ks) != ndim or len(ss) != ndim:
+            raise ValueError(f"kernel/strides length must equal ndim={ndim}")
+        if padding_mode not in ("zeros", "circular"):
+            raise NotImplementedError(f"padding_mode {padding_mode!r} not implemented")
+        self.kernel = ks
+        self.strides = ss
         self.pad = pad
-        fan_in = in_channels * kh * kw
+        self.padding_mode = padding_mode
+        self.ndim = ndim
+        fan_in = in_channels * int(jnp.prod(jnp.asarray(ks, jnp.float32)))
         std = 1.0 / jnp.sqrt(jnp.asarray(fan_in, jnp.float32))
         wkey, bkey = jax.random.split(key)
-        self.weight = jax.random.normal(wkey, (kh, kw, in_channels, out_channels)) * std
+        self.weight = jax.random.normal(wkey, ks + (in_channels, out_channels)) * std
         self.bias = jnp.zeros(out_channels) if use_bias else None
 
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        was_unbatched = x.ndim == 3
+        was_unbatched = x.ndim == self.ndim + 1
         if was_unbatched:
             x = x[None]
         p = self.pad
-        padding = ((p, p), (p, p))
-        y = jax.lax.conv_general_dilated(
-            x,
-            self.weight,
-            self.strides,
-            padding,
-            dimension_numbers=("NHWC", "HWIO", "NHWC"),
-        )
+        if self.padding_mode == "zeros":
+            padding = ((p, p),) * self.ndim
+            y = jax.lax.conv_general_dilated(
+                x, self.weight, self.strides, padding, dimension_numbers=_dim_numbers(self.ndim)
+            )
+        else:  # circular
+            if p:
+                pads = ((0, 0),) + ((p, p),) * self.ndim + ((0, 0),)
+                x = jnp.pad(x, pads, mode="wrap")
+            y = jax.lax.conv_general_dilated(
+                x, self.weight, self.strides, "VALID", dimension_numbers=_dim_numbers(self.ndim)
+            )
         if self.bias is not None:
             y = y + self.bias
         if was_unbatched:
@@ -180,77 +219,139 @@ class _Conv2d(eqx.Module):
         return y
 
 
-class _ConvTranspose2d(eqx.Module):
-    """2-D transposed convolution, ``torch.nn.ConvTranspose2d(k, k, s, s, p, p)``.
+class _Conv1d(_Conv):
+    """1-D convolution (channel-last: ``(B, L, C)`` or ``(L, C)``)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 1)
+        super().__init__(*args, **kwargs)
+
+
+class _Conv2d(_Conv):
+    """2-D convolution (channel-last: ``(B, H, W, C)`` or ``(H, W, C)``)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 2)
+        super().__init__(*args, **kwargs)
+
+
+class _Conv3d(_Conv):
+    """3-D convolution (channel-last: ``(B, D, H, W, C)`` or ``(D, H, W, C)``)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 3)
+        super().__init__(*args, **kwargs)
+
+
+class _ConvTranspose(eqx.Module):
+    """nd-D transposed convolution, ``torch.nn.ConvTransposeNd(k, s, p)``.
 
     Implemented as zero-interleave + pad + unit-stride correlation with the
     spatially flipped kernel -- numerically identical to PyTorch's
-    ``ConvTranspose2d`` (verified to float32 noise; jax's native
+    ``ConvTransposeNd`` (verified to float32 noise; jax's native
     ``conv_transpose`` pads asymmetrically and does not match).  Weight
-    layout ``(kH, kW, in, out)`` mirrors the torch state dict transposed.
+    layout ``(k..., in, out)`` mirrors the torch state dict transposed.
     """
 
-    weight: jnp.ndarray  # (kH, kW, in, out)
+    weight: jnp.ndarray  # (k..., in, out)
     bias: Optional[jnp.ndarray]
-    kernel: Tuple[int, int] = eqx.field(static=True)
-    strides: Tuple[int, int] = eqx.field(static=True)
+    kernel: Tuple[int, ...] = eqx.field(static=True)
+    strides: Tuple[int, ...] = eqx.field(static=True)
     pad: int = eqx.field(static=True)
+    ndim: int = eqx.field(static=True)
 
     def __init__(
         self,
         in_channels: int,
         out_channels: int,
-        kernel_size: Union[int, Tuple[int, int]] = (4, 4),
-        strides: Tuple[int, int] = (2, 2),
+        kernel_size: Union[int, Tuple[int, ...]] = 4,
+        strides: Union[int, Tuple[int, ...]] = 2,
         pad: int = 1,
         use_bias: bool = True,
+        ndim: int = 2,
         *,
         key,
     ):
-        kh = kw = kernel_size if isinstance(kernel_size, int) else kernel_size[0]
-        if not isinstance(kernel_size, int):
-            kw = kernel_size[1]
-        self.kernel = (kh, kw)
-        self.strides = strides
+        ks = (kernel_size,) * ndim if isinstance(kernel_size, int) else tuple(kernel_size)
+        ss = (strides,) * ndim if isinstance(strides, int) else tuple(strides)
+        if len(ks) != ndim or len(ss) != ndim:
+            raise ValueError(f"kernel/strides length must equal ndim={ndim}")
+        self.kernel = ks
+        self.strides = ss
         self.pad = pad
-        fan_in = in_channels * kh * kw
+        self.ndim = ndim
+        fan_in = in_channels * int(jnp.prod(jnp.asarray(ks, jnp.float32)))
         std = 1.0 / jnp.sqrt(jnp.asarray(fan_in, jnp.float32))
         wkey, bkey = jax.random.split(key)
-        self.weight = jax.random.normal(wkey, (kh, kw, in_channels, out_channels)) * std
+        self.weight = jax.random.normal(wkey, ks + (in_channels, out_channels)) * std
         self.bias = jnp.zeros(out_channels) if use_bias else None
 
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        was_unbatched = x.ndim == 3
+        was_unbatched = x.ndim == self.ndim + 1
         if was_unbatched:
             x = x[None]
-        kh, kw = self.kernel
-        s1, s2 = self.strides
+        kernel, strides = self.kernel, self.strides
         p = self.pad
-        B, H, W, C = x.shape
-        # zero-interleave: x lands on even indices of a (H*s - 1, W*s - 1) grid
-        xup = jnp.zeros((B, H * s1 - 1, W * s2 - 1, C))
-        xup = xup.at[:, 0 : H * s1 : s1, 0 : W * s2 : s2].set(x)
-        # pad (k - 1 - p) zeros on each side
-        pad_lo = kh - 1 - p
-        pad_hi = kw - 1 - p
-        xp = jnp.pad(xup, ((0, 0), (pad_lo, pad_lo), (pad_hi, pad_hi), (0, 0)))
-        # unit-stride correlation with the flipped kernel (flip kH, kW axes)
-        w = self.weight[::-1, ::-1]
+        B = x.shape[0]
+        C = x.shape[-1]
+        spatial = x.shape[1:-1]
+        # zero-interleave: x lands on every-strides positions of a grid
+        grid = tuple(L * s - 1 for L, s in zip(spatial, strides))
+        xup = jnp.zeros((B,) + grid + (C,))
+        idx = (
+            (slice(None),)
+            + tuple(slice(0, L * s, s) for L, s in zip(spatial, strides))
+            + (slice(None),)
+        )
+        xup = xup.at[idx].set(x)
+        # pad (k - 1 - p) zeros on each spatial side
+        pads = ((0, 0),) + tuple((k - 1 - p, k - 1 - p) for k in kernel) + ((0, 0),)
+        xp = jnp.pad(xup, pads)
+        # unit-stride correlation with the flipped kernel (flip every spatial axis)
+        w = self.weight
+        for ax in range(self.ndim):
+            w = jnp.flip(w, axis=ax)
         y = jax.lax.conv_general_dilated(
-            xp, w, (1, 1), "VALID", dimension_numbers=("NHWC", "HWIO", "NHWC")
+            xp, w, (1,) * self.ndim, "VALID", dimension_numbers=_dim_numbers(self.ndim)
         )
         if self.bias is not None:
             y = y + self.bias
         if was_unbatched:
             y = y[0]
         return y
+
+
+class _ConvTranspose1d(_ConvTranspose):
+    """1-D transposed convolution (channel-last)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 1)
+        super().__init__(*args, **kwargs)
+
+
+class _ConvTranspose2d(_ConvTranspose):
+    """2-D transposed convolution (channel-last)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 2)
+        super().__init__(*args, **kwargs)
+
+
+class _ConvTranspose3d(_ConvTranspose):
+    """3-D transposed convolution (channel-last)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 3)
+        super().__init__(*args, **kwargs)
 
 
 class _GroupNorm(eqx.Module):
     """GroupNorm over the grid and channel groups of one channel-last sample.
 
-    Matches ``torch.nn.GroupNorm(groups, channels, eps=1e-5)`` applied to an
-    NHWC tensor (per-sample statistics, per-channel affine).
+    Matches ``torch.nn.GroupNorm(groups, channels, eps=1e-5)`` applied to a
+    channel-last tensor (per-sample statistics, per-channel affine).  The
+    input is one unbatched sample ``(spatial..., C)`` of any spatial rank
+    (vmap supplies batching).
     """
 
     weight: jnp.ndarray
@@ -265,9 +366,6 @@ class _GroupNorm(eqx.Module):
         self.bias = jnp.zeros(channels)
 
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        was_unbatched = x.ndim == 3
-        if was_unbatched:
-            x = x[None]
         g = self.groups
         c = x.shape[-1]
         y = x.reshape(x.shape[:-1] + (g, c // g))
@@ -276,30 +374,28 @@ class _GroupNorm(eqx.Module):
         var = jnp.var(y, axis=axes, keepdims=True)
         y = (y - mean) * jax.lax.rsqrt(var + self.eps)
         y = y.reshape(x.shape)
-        y = y * self.weight + self.bias
-        if was_unbatched:
-            y = y[0]
-        return y
+        return y * self.weight + self.bias
 
 
 # ---------------------------------------------------------------------------
-# conditioned U-Net blocks (upstream pdearena.modules.conditioned.twod_unet)
+# conditioned U-Net blocks (upstream pdearena.modules.conditioned.{oned,twod}_unet)
 # ---------------------------------------------------------------------------
 
 
 class CondResidualBlock(eqx.Module):
     """Wide residual block with conditioning (``ResidualBlock`` upstream).
 
-    ``conv1`` is a 3x3 convolution, ``conv2`` a *zero-initialised* 3x3
+    ``conv1`` is a 3-kernel convolution, ``conv2`` a *zero-initialised* 3-kernel
     convolution (upstream ``zero_module``), with the conditioning embedding
     added to the first branch (``use_scale_shift_norm=False`` path -- the
     configuration used by PDERefiner).  GroupNorm with ``groups=1`` is
-    applied when ``norm=True``.
+    applied when ``norm=True``.  ``ndim`` selects the spatial dimension of
+    the convolutions.
     """
 
-    conv1: _Conv2d
-    conv2: _Conv2d
-    shortcut: Optional[_Conv2d]
+    conv1: _Conv
+    conv2: _Conv
+    shortcut: Optional[_Conv]
     norm1: Optional[_GroupNorm]
     norm2: Optional[_GroupNorm]
     cond_emb: Linear
@@ -312,12 +408,18 @@ class CondResidualBlock(eqx.Module):
         activation: str = "gelu",
         norm: bool = False,
         n_groups: int = 1,
+        ndim: int = 2,
+        padding_mode: str = "zeros",
         *,
         key,
     ):
         k1, k2, k3, k4, k5 = jax.random.split(key, 5)
-        self.conv1 = _Conv2d(in_channels, out_channels, (3, 3), (1, 1), 1, key=k1)
-        self.conv2 = _Conv2d(out_channels, out_channels, (3, 3), (1, 1), 1, key=k2)
+        self.conv1 = _Conv(
+            in_channels, out_channels, 3, 1, 1, ndim=ndim, padding_mode=padding_mode, key=k1
+        )
+        self.conv2 = _Conv(
+            out_channels, out_channels, 3, 1, 1, ndim=ndim, padding_mode=padding_mode, key=k2
+        )
         # zero_module: conv2 stays at zero at init (matches upstream)
         self.conv2 = eqx.tree_at(
             lambda m: (m.weight, m.bias),
@@ -325,8 +427,8 @@ class CondResidualBlock(eqx.Module):
             (jnp.zeros_like(self.conv2.weight), jnp.zeros_like(self.conv2.bias)),
         )
         if in_channels != out_channels:
-            self.shortcut = _Conv2d(
-                in_channels, out_channels, (1, 1), (1, 1), 0, key=k3
+            self.shortcut = _Conv(
+                in_channels, out_channels, 1, 1, 0, ndim=ndim, padding_mode=padding_mode, key=k3
             )
         else:
             self.shortcut = None
@@ -349,13 +451,16 @@ class CondResidualBlock(eqx.Module):
 
 
 class AttentionBlock(eqx.Module):
-    """Spatial self-attention (``AttentionBlock`` upstream, 1 head).
+    """Spatial self-attention over all grid points (``AttentionBlock`` upstream).
 
     .. note::
 
         The upstream block *constructs* a ``GroupNorm`` (``self.norm``)
         but never applies it in ``forward``; we faithfully reproduce the
-        forward math (GroupNorm-less) and omit the dead parameters.
+        forward math (GroupNorm-less) and omit the dead parameters.  The
+        grid is flattened into ``seq`` tokens -- for 1-D inputs upstream
+        pretends a height of 1 (``unsqueeze(2)``) and the flat view is
+        identical for every spatial rank.
     """
 
     projection: Linear
@@ -377,23 +482,17 @@ class AttentionBlock(eqx.Module):
         self.scale = d_k**-0.5
 
     def __call__(self, x: jnp.ndarray) -> jnp.ndarray:
-        was_unbatched = x.ndim == 3
-        if was_unbatched:
-            x = x[None]
-        B, H, W, C = x.shape
-        tok = x.reshape(B, H * W, C)
-        qkv = self.projection(tok).reshape(B, H * W, self.n_heads, 3 * self.d_k)
+        C = x.shape[-1]
+        tok = x.reshape(-1, C)
+        qkv = self.projection(tok).reshape(-1, self.n_heads, 3 * self.d_k)
         q, k, v = jnp.split(qkv, 3, axis=-1)
-        attn = jnp.einsum("bihd,bjhd->bijh", q, k) * self.scale
-        attn = jax.nn.softmax(attn, axis=1)
-        res = jnp.einsum("bijh,bjhd->bihd", attn, v)
-        res = res.reshape(B, H * W, self.n_heads * self.d_k)
+        attn = jnp.einsum("ihd,jhd->ijh", q, k) * self.scale
+        attn = jax.nn.softmax(attn, axis=0)
+        res = jnp.einsum("ijh,jhd->ihd", attn, v)
+        res = res.reshape(-1, self.n_heads * self.d_k)
         res = self.output(res)
         res = res + tok
-        res = res.reshape(B, H, W, C)
-        if was_unbatched:
-            res = res[0]
-        return res
+        return res.reshape(x.shape)
 
 
 class _DownBlock(eqx.Module):
@@ -407,12 +506,15 @@ class _DownBlock(eqx.Module):
         cond_channels,
         has_attn=False,
         norm=False,
+        ndim=2,
+        padding_mode="zeros",
         *,
         key,
     ):
         k1, k2 = jax.random.split(key)
         self.res = CondResidualBlock(
-            in_channels, out_channels, cond_channels, norm=norm, key=k1
+            in_channels, out_channels, cond_channels, norm=norm, ndim=ndim,
+            padding_mode=padding_mode, key=k1,
         )
         self.attn = AttentionBlock(out_channels, key=k2) if has_attn else None
 
@@ -434,12 +536,15 @@ class _UpBlock(eqx.Module):
         cond_channels,
         has_attn=False,
         norm=False,
+        ndim=2,
+        padding_mode="zeros",
         *,
         key,
     ):
         k1, k2 = jax.random.split(key)
         self.res = CondResidualBlock(
-            in_channels + out_channels, out_channels, cond_channels, norm=norm, key=k1
+            in_channels + out_channels, out_channels, cond_channels, norm=norm, ndim=ndim,
+            padding_mode=padding_mode, key=k1,
         )
         self.attn = AttentionBlock(out_channels, key=k2) if has_attn else None
 
@@ -455,14 +560,19 @@ class _MiddleBlock(eqx.Module):
     attn: Optional[AttentionBlock]
     res2: CondResidualBlock
 
-    def __init__(self, n_channels, cond_channels, has_attn=False, norm=False, *, key):
+    def __init__(
+        self, n_channels, cond_channels, has_attn=False, norm=False, ndim=2,
+        padding_mode="zeros", *, key,
+    ):
         k1, k2, k3 = jax.random.split(key, 3)
         self.res1 = CondResidualBlock(
-            n_channels, n_channels, cond_channels, norm=norm, key=k1
+            n_channels, n_channels, cond_channels, norm=norm, ndim=ndim,
+            padding_mode=padding_mode, key=k1,
         )
         self.attn = AttentionBlock(n_channels, key=k2) if has_attn else None
         self.res2 = CondResidualBlock(
-            n_channels, n_channels, cond_channels, norm=norm, key=k3
+            n_channels, n_channels, cond_channels, norm=norm, ndim=ndim,
+            padding_mode=padding_mode, key=k3,
         )
 
     def __call__(self, x, emb):
@@ -474,51 +584,52 @@ class _MiddleBlock(eqx.Module):
 
 
 class _Downsample(eqx.Module):
-    """3x3 stride-2 convolution, padding 1 (upstream ``Downsample``)."""
+    """nd-D 3-kernel stride-2 convolution, padding 1 (upstream ``Downsample``)."""
 
-    conv: _Conv2d
+    conv: _Conv
 
-    def __init__(self, n_channels, *, key):
-        self.conv = _Conv2d(n_channels, n_channels, (3, 3), (2, 2), 1, key=key)
+    def __init__(self, n_channels, ndim=2, padding_mode="zeros", *, key):
+        self.conv = _Conv(n_channels, n_channels, 3, 2, 1, ndim=ndim, padding_mode=padding_mode, key=key)
 
     def __call__(self, x):
         return self.conv(x)
 
 
 class _Upsample(eqx.Module):
-    """4x4 stride-2 transposed convolution, padding 1 (upstream ``Upsample``)."""
+    """nd-D 4-kernel stride-2 transposed convolution, padding 1 (upstream ``Upsample``)."""
 
-    conv: _ConvTranspose2d
+    conv: _ConvTranspose
 
-    def __init__(self, n_channels, *, key):
-        self.conv = _ConvTranspose2d(n_channels, n_channels, (4, 4), (2, 2), 1, key=key)
+    def __init__(self, n_channels, ndim=2, *, key):
+        self.conv = _ConvTranspose(n_channels, n_channels, 4, 2, 1, ndim=ndim, key=key)
 
     def __call__(self, x):
         return self.conv(x)
 
 
 # ---------------------------------------------------------------------------
-# the conditioned 2-D U-Net denoiser
+# the conditioned nd-D U-Net denoiser
 # ---------------------------------------------------------------------------
 
 
-class CondUnet2D(eqx.Module):
-    """Conditioned 2-D U-Net denoiser (upstream ``...conditioned.twod_unet.Unet``).
+class CondUnet(eqx.Module):
+    """Conditioned nd-D U-Net denoiser (upstream ``...conditioned.{oned,twod}_unet.Unet``).
 
     One unbatched channel-last sample: input ``x`` of shape
-    ``(T_in, H, W, C_in)``, scalar diffusion time ``time`` (already scaled
-    by the caller) and optional scalar PDE parameter ``z``; output
-    ``(T_out, H, W, C_out)``.
+    ``(T_in, *spatial, C_in)`` (spatial is ``(L,)`` for 1-D, ``(H, W)`` for
+    2-D, ``(D, H, W)`` for 3-D), scalar diffusion time ``time`` (already
+    scaled by the caller) and optional PDE parameter(s) ``z``; output
+    ``(T_out, *spatial, C_out)``.
     """
 
     time_embed: _TimeEmbed
-    pde_embed: Optional[_TimeEmbed]
-    image_proj: _Conv2d
+    pde_embed: Optional[Tuple[_TimeEmbed, ...]]
+    image_proj: _Conv
     down: Tuple[Union[_DownBlock, _Downsample], ...]
     middle: _MiddleBlock
     up: Tuple[Union[_UpBlock, _Upsample], ...]
     norm: Optional[_GroupNorm]
-    final: _Conv2d
+    final: _Conv
     # static configuration
     n_input_scalar_components: int = eqx.field(static=True)
     n_input_vector_components: int = eqx.field(static=True)
@@ -534,6 +645,8 @@ class CondUnet2D(eqx.Module):
     mid_attn: bool = eqx.field(static=True)
     n_blocks: int = eqx.field(static=True)
     use1x1: bool = eqx.field(static=True)
+    ndim: int = eqx.field(static=True)
+    padding_mode: str = eqx.field(static=True)
 
     def __init__(
         self,
@@ -553,6 +666,8 @@ class CondUnet2D(eqx.Module):
         param_conditioning: Optional[str] = None,
         use_scale_shift_norm: bool = False,
         use1x1: bool = False,
+        ndim: int = 2,
+        padding_mode: str = "zeros",
         *,
         key,
     ):
@@ -562,6 +677,15 @@ class CondUnet2D(eqx.Module):
             raise NotImplementedError(
                 "use_scale_shift_norm=True (AdaGN) is not ported; the PDERefiner "
                 "configuration uses the additive embedding path"
+            )
+        if ndim not in (1, 2, 3):
+            raise NotImplementedError(f"ndim {ndim!r} not supported (1, 2, 3)")
+        if padding_mode not in ("zeros", "circular"):
+            raise NotImplementedError(f"padding_mode {padding_mode!r} not supported")
+        if param_conditioning is not None and not param_conditioning.startswith("scalar"):
+            raise NotImplementedError(
+                f"param_conditioning {param_conditioning!r} not implemented "
+                "(only 'scalar' and 'scalar_n' are supported)"
             )
         self.n_input_scalar_components = n_input_scalar_components
         self.n_input_vector_components = n_input_vector_components
@@ -577,6 +701,8 @@ class CondUnet2D(eqx.Module):
         self.mid_attn = mid_attn
         self.n_blocks = n_blocks
         self.use1x1 = use1x1
+        self.ndim = ndim
+        self.padding_mode = padding_mode
 
         n_resolutions = len(ch_mults)
         insize = time_history * (
@@ -588,21 +714,22 @@ class CondUnet2D(eqx.Module):
         key, k_te, k_pe, k_ip = jax.random.split(key, 4)
         self.time_embed = _TimeEmbed(hidden_channels, key=k_te)
         if param_conditioning is not None:
-            if param_conditioning != "scalar":
-                raise NotImplementedError(
-                    f"param_conditioning {param_conditioning!r} not implemented"
-                )
-            self.pde_embed = _TimeEmbed(hidden_channels, key=k_pe)
+            # upstream: pde_emb[i] per scalar parameter (oned_unet uses a
+            # ModuleList; twod_unet uses a plain Sequential for the single
+            # parameter -- both transfer onto this tuple)
+            n_params = (
+                1 if "_" not in param_conditioning else int(param_conditioning.split("_")[1])
+            )
+            pkeys = jax.random.split(k_pe, n_params)
+            self.pde_embed = tuple(
+                _TimeEmbed(hidden_channels, key=pk) for pk in pkeys
+            )
         else:
             self.pde_embed = None
 
-        self.image_proj = _Conv2d(
-            insize,
-            n_channels,
-            (1, 1) if use1x1 else (3, 3),
-            (1, 1),
-            1 if not use1x1 else 0,
-            key=k_ip,
+        self.image_proj = _Conv(
+            insize, n_channels, 1 if use1x1 else 3, 1, 0 if use1x1 else 1,
+            ndim=ndim, padding_mode=padding_mode, key=k_ip,
         )
 
         # down
@@ -619,18 +746,21 @@ class CondUnet2D(eqx.Module):
                         time_embed_dim,
                         has_attn=is_attn[i],
                         norm=norm,
+                        ndim=ndim,
+                        padding_mode=padding_mode,
                         key=k_blk,
                     )
                 )
                 in_channels = out_channels
             if i < n_resolutions - 1:
                 key, k_ds = jax.random.split(key)
-                down.append(_Downsample(in_channels, key=k_ds))
+                down.append(_Downsample(in_channels, ndim=ndim, padding_mode=padding_mode, key=k_ds))
         self.down = tuple(down)
 
         key, k_mid = jax.random.split(key)
         self.middle = _MiddleBlock(
-            out_channels, time_embed_dim, has_attn=mid_attn, norm=norm, key=k_mid
+            out_channels, time_embed_dim, has_attn=mid_attn, norm=norm,
+            ndim=ndim, padding_mode=padding_mode, key=k_mid,
         )
 
         # up
@@ -647,6 +777,8 @@ class CondUnet2D(eqx.Module):
                         time_embed_dim,
                         has_attn=is_attn[i],
                         norm=norm,
+                        ndim=ndim,
+                        padding_mode=padding_mode,
                         key=k_blk,
                     )
                 )
@@ -659,13 +791,15 @@ class CondUnet2D(eqx.Module):
                     time_embed_dim,
                     has_attn=is_attn[i],
                     norm=norm,
+                    ndim=ndim,
+                    padding_mode=padding_mode,
                     key=k_blk,
                 )
             )
             in_channels = out_channels
             if i > 0:
                 key, k_us = jax.random.split(key)
-                up.append(_Upsample(in_channels, key=k_us))
+                up.append(_Upsample(in_channels, ndim=ndim, key=k_us))
         self.up = tuple(up)
 
         # final: GroupNorm(8, hidden_channels) -> activation -> zero-initialised conv
@@ -674,13 +808,9 @@ class CondUnet2D(eqx.Module):
             n_output_scalar_components + n_output_vector_components * 2
         )
         key, k_fin = jax.random.split(key)
-        self.final = _Conv2d(
-            in_channels,
-            out_channels,
-            (1, 1) if use1x1 else (3, 3),
-            (1, 1),
-            0 if use1x1 else 1,
-            key=k_fin,
+        self.final = _Conv(
+            in_channels, out_channels, 1 if use1x1 else 3, 1, 0 if use1x1 else 1,
+            ndim=ndim, padding_mode=padding_mode, key=k_fin,
         )
         # zero_module: final conv stays at zero at init
         self.final = eqx.tree_at(
@@ -690,15 +820,19 @@ class CondUnet2D(eqx.Module):
         )
 
     def __call__(self, x: jnp.ndarray, time, z: Optional[float] = None) -> jnp.ndarray:
-        """Denoise one sample: ``x (T_in, H, W, C_in)`` -> ``(T_out, H, W, C_out)``."""
+        """Denoise one sample: ``x (T_in, *spatial, C_in)`` -> ``(T_out, *spatial, C_out)``."""
         # collapse (T_in, C_in) into channels, upstream ordering t*C + c
-        T_in, H, W, C_in = x.shape
-        x = jnp.moveaxis(x, 0, -2).reshape(H, W, T_in * C_in)
+        spatial = x.shape[1:-1]
+        T_in, C_in = x.shape[0], x.shape[-1]
+        x = jnp.moveaxis(x, 0, -2).reshape(*spatial, T_in * C_in)
         emb = self.time_embed(fourier_embedding(time, self.hidden_channels))
         if z is not None:
             if self.pde_embed is None:
                 raise ValueError("z given but param_conditioning is None")
-            emb = emb + self.pde_embed(fourier_embedding(z, self.hidden_channels))
+            z = jnp.asarray(z)
+            zs = z.reshape(-1) if z.ndim > 0 else z[None]
+            for i in range(len(self.pde_embed)):
+                emb = emb + self.pde_embed[i](fourier_embedding(zs[i], self.hidden_channels))
 
         x = self.image_proj(x)
 
@@ -724,9 +858,39 @@ class CondUnet2D(eqx.Module):
         x = self.final(x)
         # split (T_out, C_out) back out
         n_out = self.n_output_scalar_components + self.n_output_vector_components * 2
-        x = x.reshape(x.shape[0], x.shape[1], self.time_future, n_out)
+        x = x.reshape(*spatial, self.time_future, n_out)
         x = jnp.moveaxis(x, -2, 0)
         return x
+
+
+class CondUnet1D(CondUnet):
+    """Conditioned 1-D U-Net denoiser (``ndim=1``; upstream ``oned_unet`` path)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 1)
+        super().__init__(*args, **kwargs)
+
+
+class CondUnet2D(CondUnet):
+    """Conditioned 2-D U-Net denoiser (``ndim=2``; upstream ``twod_unet`` path)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 2)
+        super().__init__(*args, **kwargs)
+
+
+class CondUnet3D(CondUnet):
+    """Conditioned 3-D U-Net denoiser (``ndim=3``).
+
+    *(experimental -- no upstream oracle; naive-reference parity)*  pdearena
+    has no conditioned 3-D U-Net (its ``threed.py`` is a Maxwell-ResNet);
+    this variant is verified only against an independently written naive
+    PyTorch reference in ``scripts/compare_pderefiner.py``.
+    """
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("ndim", 3)
+        super().__init__(*args, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -799,15 +963,15 @@ class PDERefiner(eqx.Module):
     """PDE-Refiner learned part: conditioned U-Net denoiser + refinement loop.
 
     Mirrors ``pdearena.models.pderefiner.PDERefiner``'s learned part:
-    the denoiser is ``CondUnet2D`` and the refinement loop runs the
-    deterministic v-prediction DDPM schedule over the trained timesteps
-    ``[num_refinement_steps, ..., 0]``.
+    the denoiser is a :class:`CondUnet` (1-D/2-D/3-D) and the refinement
+    loop runs the deterministic v-prediction DDPM schedule over the trained
+    timesteps ``[num_refinement_steps, ..., 0]``.
 
     Use :meth:`denoise` for a single denoising step (the parity gate) and
     :meth:`refine` for the full multi-step rollout.
     """
 
-    denoiser: CondUnet2D
+    denoiser: CondUnet
     betas: jnp.ndarray
     alphas_cumprod: jnp.ndarray
     num_refinement_steps: int = eqx.field(static=True)
@@ -816,7 +980,7 @@ class PDERefiner(eqx.Module):
 
     def __init__(
         self,
-        denoiser: CondUnet2D,
+        denoiser: CondUnet,
         num_refinement_steps: int = 3,
         min_noise_std: float = 4e-7,
     ):
@@ -847,7 +1011,7 @@ class PDERefiner(eqx.Module):
         y0: Optional[jnp.ndarray] = None,
         variance_noise: Optional[Sequence[jnp.ndarray]] = None,
     ) -> jnp.ndarray:
-        """Deterministic refinement rollout: ``x (T_in, H, W, C_in)`` -> ``(T_out, H, W, C_out)``.
+        """Deterministic refinement rollout: ``x (T_in, *spatial, C_in)`` -> ``(T_out, *spatial, C_out)``.
 
         The rollout starts from Gaussian noise of the target shape and runs
         the trained timesteps in descending order.  ``y0`` is the initial
@@ -857,7 +1021,7 @@ class PDERefiner(eqx.Module):
         (the deterministic-noise handling used by the parity script);
         otherwise fresh noise is drawn from ``key`` at each step.
         """
-        H, W = x.shape[1], x.shape[2]
+        spatial = x.shape[1:-1]
         T_out = self.denoiser.time_future
         C_out = (
             self.denoiser.n_output_scalar_components
@@ -865,7 +1029,7 @@ class PDERefiner(eqx.Module):
         )
         if y0 is None:
             key, k0 = jax.random.split(key)
-            y0 = jax.random.normal(k0, (T_out, H, W, C_out), dtype=x.dtype)
+            y0 = jax.random.normal(k0, (T_out,) + spatial + (C_out,), dtype=x.dtype)
         y = y0
         if variance_noise is None:
             variance_noise = []
@@ -884,6 +1048,74 @@ class PDERefiner(eqx.Module):
             else:
                 y = ddpm_step(pred, t, y, self.alphas_cumprod, None)
         return y
+
+
+# ---------------------------------------------------------------------------
+# user-facing factories
+# ---------------------------------------------------------------------------
+
+
+def pderefiner1d(
+    n_input_scalar_components: int = 1,
+    n_input_vector_components: int = 0,
+    n_output_scalar_components: int = 1,
+    n_output_vector_components: int = 0,
+    time_history: int = 2,
+    time_future: int = 1,
+    hidden_channels: int = 64,
+    activation: str = "gelu",
+    norm: bool = True,
+    ch_mults: Sequence[int] = (1, 2, 2, 4),
+    is_attn: Sequence[bool] = (False, False, False, False),
+    mid_attn: bool = False,
+    n_blocks: int = 2,
+    param_conditioning: Optional[str] = "scalar_2",
+    use_scale_shift_norm: bool = False,
+    use1x1: bool = False,
+    padding_mode: str = "circular",
+    num_refinement_steps: int = 3,
+    min_noise_std: float = 4e-7,
+    *,
+    key,
+) -> PDERefiner:
+    """Build the 1-D PDE-Refiner learned part.
+
+    The defaults mirror the paper's Kuramoto-Sivashinsky 1-D benchmark
+    configuration: the pdearena registry entry ``Unetmod-1d-64``
+    (``pdearena.modules.conditioned.oned_unet.Unet``, 64 hidden channels,
+    ``norm=True``, no mid-attention, no 1x1, ``ch_mults=(1,2,2,4)``,
+    ``n_blocks=2``) with the KS-1D yaml settings
+    ``param_conditioning="scalar_2"`` (two PDE parameters) and
+    ``padding_mode="circular"``; ``time_history`` is the *denoiser* input
+    length (``args.time_history + args.time_future`` upstream, i.e. history
+    plus the noised step, 2 for the KS-1D config).  The deterministic
+    refinement schedule is ``num_refinement_steps=3``,
+    ``min_noise_std=4e-7``, v-prediction.  Parity vs the upstream
+    ``oned_unet.Unet`` oracle is verified in ``scripts/compare_pderefiner.py``.
+    """
+    denoiser = CondUnet1D(
+        n_input_scalar_components=n_input_scalar_components,
+        n_input_vector_components=n_input_vector_components,
+        n_output_scalar_components=n_output_scalar_components,
+        n_output_vector_components=n_output_vector_components,
+        time_history=time_history,
+        time_future=time_future,
+        hidden_channels=hidden_channels,
+        activation=activation,
+        norm=norm,
+        ch_mults=ch_mults,
+        is_attn=is_attn,
+        mid_attn=mid_attn,
+        n_blocks=n_blocks,
+        param_conditioning=param_conditioning,
+        use_scale_shift_norm=use_scale_shift_norm,
+        use1x1=use1x1,
+        padding_mode=padding_mode,
+        key=key,
+    )
+    return PDERefiner(
+        denoiser, num_refinement_steps=num_refinement_steps, min_noise_std=min_noise_std
+    )
 
 
 def pderefiner2d(
@@ -908,7 +1140,7 @@ def pderefiner2d(
     *,
     key,
 ) -> PDERefiner:
-    """Build the PDE-Refiner learned part (defaults match the upstream config).
+    """Build the 2-D PDE-Refiner learned part (defaults match the upstream config).
 
     The defaults reproduce the PDERefiner denoiser configuration
     (``norm=True, mid_attn=True, use1x1=True``, 64 hidden channels,
@@ -940,13 +1172,77 @@ def pderefiner2d(
     )
 
 
+def pderefiner3d(
+    n_input_scalar_components: int = 1,
+    n_input_vector_components: int = 0,
+    n_output_scalar_components: int = 1,
+    n_output_vector_components: int = 0,
+    time_history: int = 2,
+    time_future: int = 1,
+    hidden_channels: int = 64,
+    activation: str = "gelu",
+    norm: bool = True,
+    ch_mults: Sequence[int] = (1, 2, 2, 4),
+    is_attn: Sequence[bool] = (False, False, False, False),
+    mid_attn: bool = True,
+    n_blocks: int = 2,
+    param_conditioning: Optional[str] = "scalar",
+    use_scale_shift_norm: bool = False,
+    use1x1: bool = True,
+    num_refinement_steps: int = 3,
+    min_noise_std: float = 4e-7,
+    *,
+    key,
+) -> PDERefiner:
+    """Build the 3-D PDE-Refiner learned part.
+
+    *(experimental -- no upstream oracle; naive-reference parity)*
+    pdearena has no conditioned 3-D U-Net (its ``threed.py`` is a
+    Maxwell-ResNet, a different architecture), so this 3-D variant is
+    verified in ``scripts/compare_pderefiner.py`` only against an
+    independently written naive PyTorch reference (the 2-D upstream code
+    generalized to 3-D axes), and must be treated as experimental.  The
+    defaults otherwise mirror the 2-D PDERefiner configuration
+    (``norm=True, mid_attn=True, use1x1=True``, 64 hidden channels,
+    ``ch_mults=(1,2,2,4)``, ``n_blocks=2``, scalar conditioning) with the
+    deterministic refinement schedule.
+    """
+    denoiser = CondUnet3D(
+        n_input_scalar_components=n_input_scalar_components,
+        n_input_vector_components=n_input_vector_components,
+        n_output_scalar_components=n_output_scalar_components,
+        n_output_vector_components=n_output_vector_components,
+        time_history=time_history,
+        time_future=time_future,
+        hidden_channels=hidden_channels,
+        activation=activation,
+        norm=norm,
+        ch_mults=ch_mults,
+        is_attn=is_attn,
+        mid_attn=mid_attn,
+        n_blocks=n_blocks,
+        param_conditioning=param_conditioning,
+        use_scale_shift_norm=use_scale_shift_norm,
+        use1x1=use1x1,
+        key=key,
+    )
+    return PDERefiner(
+        denoiser, num_refinement_steps=num_refinement_steps, min_noise_std=min_noise_std
+    )
+
+
 __all__ = [
     "PDERefiner",
+    "CondUnet",
+    "CondUnet1D",
     "CondUnet2D",
+    "CondUnet3D",
     "CondResidualBlock",
     "AttentionBlock",
     "fourier_embedding",
     "ddpm_step",
+    "pderefiner1d",
     "pderefiner2d",
+    "pderefiner3d",
     "_trained_betas",
 ]
