@@ -87,6 +87,23 @@ from .nn import (
     transolver3d,
     # spherical fourier neural operator
     sfno2d,
+    # U-shaped neural operator (U-NO)
+    uno,
+    uno1d,
+    uno2d,
+    uno3d,
+    # laplace neural operator (LNO)
+    lno1d,
+    lno2d,
+    lno3d,
+    # adaptive fourier neural operator (AFNO)
+    afno1d,
+    afno2d,
+    afno3d,
+    # pde-refiner denoiser
+    pderefiner1d,
+    pderefiner2d,
+    pderefiner3d,
 )
 
 __version__ = "0.2.1"
@@ -188,4 +205,21 @@ __all__ = [
     "transolver3d",
     # spherical fourier neural operator
     "sfno2d",
+    # U-shaped neural operator (U-NO)
+    "uno",
+    "uno1d",
+    "uno2d",
+    "uno3d",
+    # laplace neural operator (LNO)
+    "lno1d",
+    "lno2d",
+    "lno3d",
+    # adaptive fourier neural operator (AFNO)
+    "afno1d",
+    "afno2d",
+    "afno3d",
+    # pde-refiner denoiser
+    "pderefiner1d",
+    "pderefiner2d",
+    "pderefiner3d",
 ]

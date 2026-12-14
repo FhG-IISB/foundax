@@ -2544,3 +2544,713 @@ def transolver3d(
         t_scale=t_scale,
         key=_resolve_key(key),
     )
+
+
+def uno(
+    in_features: int,
+    out_features: int,
+    n_dim: int,
+    hidden_channels: int = 64,
+    lifting_channels: int = 256,
+    projection_channels: int = 256,
+    n_layers: int = 4,
+    uno_out_channels: Optional[Sequence[int]] = None,
+    uno_n_modes: Optional[Sequence[Sequence[int]]] = None,
+    uno_scalings: Optional[Sequence[Sequence[float]]] = None,
+    horizontal_skips_map: Optional[dict] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a U-shaped Neural Operator (U-NO) of dimension ``n_dim`` (1, 2 or 3).
+
+    Reference:
+        Rahman et al. *U-NO: U-shaped Neural Operators* (TMLR 2023).
+        https://arxiv.org/abs/2204.11127
+
+    Args:
+        in_features: Number of input channels.
+        out_features: Number of output channels.
+        n_dim: Spatial dimension (1, 2 or 3).
+        hidden_channels: Hidden width of the spectral blocks.
+        lifting_channels: Width of the lifting MLP.
+        projection_channels: Width of the projection MLP.
+        n_layers: Number of U-NO layers.
+        uno_out_channels: Per-layer output channels of the U-shape.
+        uno_n_modes: Per-layer, per-axis Fourier modes.
+        uno_scalings: Per-layer, per-axis resolution scalings.
+        horizontal_skips_map: Layer-index horizontal skip map.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (UNO).
+    """
+    from .architectures.uno import uno as _uno
+
+    return _uno(
+        in_features,
+        out_features,
+        n_dim,
+        hidden_channels,
+        lifting_channels,
+        projection_channels,
+        n_layers,
+        uno_out_channels,
+        uno_n_modes,
+        uno_scalings,
+        horizontal_skips_map,
+        key=_resolve_key(key),
+    )
+
+
+def uno1d(
+    in_features: int,
+    out_features: int,
+    hidden_channels: int = 64,
+    lifting_channels: int = 256,
+    projection_channels: int = 256,
+    n_layers: int = 4,
+    uno_out_channels: Optional[Sequence[int]] = None,
+    uno_n_modes: Optional[Sequence[Sequence[int]]] = None,
+    uno_scalings: Optional[Sequence[Sequence[float]]] = None,
+    horizontal_skips_map: Optional[dict] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 1-D U-shaped Neural Operator (U-NO), ``(W, C_in) -> (W, C_out)``.
+
+    Reference:
+        Rahman et al. *U-NO: U-shaped Neural Operators* (TMLR 2023).
+        https://arxiv.org/abs/2204.11127
+
+    Args:
+        in_features: Number of input channels.
+        out_features: Number of output channels.
+        hidden_channels: Hidden width of the spectral blocks.
+        lifting_channels: Width of the lifting MLP.
+        projection_channels: Width of the projection MLP.
+        n_layers: Number of U-NO layers.
+        uno_out_channels: Per-layer output channels of the U-shape.
+        uno_n_modes: Per-layer, per-axis Fourier modes.
+        uno_scalings: Per-layer, per-axis resolution scalings.
+        horizontal_skips_map: Layer-index horizontal skip map.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (UNO).
+    """
+    from .architectures.uno import uno1d as _uno1d
+
+    return _uno1d(
+        in_features,
+        out_features,
+        hidden_channels,
+        lifting_channels,
+        projection_channels,
+        n_layers,
+        uno_out_channels,
+        uno_n_modes,
+        uno_scalings,
+        horizontal_skips_map,
+        key=_resolve_key(key),
+    )
+
+
+def uno2d(
+    in_features: int,
+    out_features: int,
+    hidden_channels: int = 64,
+    lifting_channels: int = 256,
+    projection_channels: int = 256,
+    n_layers: int = 4,
+    uno_out_channels: Optional[Sequence[int]] = None,
+    uno_n_modes: Optional[Sequence[Sequence[int]]] = None,
+    uno_scalings: Optional[Sequence[Sequence[float]]] = None,
+    horizontal_skips_map: Optional[dict] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 2-D U-shaped Neural Operator (U-NO), ``(H, W, C_in) -> (H, W, C_out)``.
+
+    Reference:
+        Rahman et al. *U-NO: U-shaped Neural Operators* (TMLR 2023).
+        https://arxiv.org/abs/2204.11127
+
+    Args:
+        in_features: Number of input channels.
+        out_features: Number of output channels.
+        hidden_channels: Hidden width of the spectral blocks.
+        lifting_channels: Width of the lifting MLP.
+        projection_channels: Width of the projection MLP.
+        n_layers: Number of U-NO layers.
+        uno_out_channels: Per-layer output channels of the U-shape.
+        uno_n_modes: Per-layer, per-axis Fourier modes.
+        uno_scalings: Per-layer, per-axis resolution scalings.
+        horizontal_skips_map: Layer-index horizontal skip map.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (UNO).
+    """
+    from .architectures.uno import uno2d as _uno2d
+
+    return _uno2d(
+        in_features,
+        out_features,
+        hidden_channels,
+        lifting_channels,
+        projection_channels,
+        n_layers,
+        uno_out_channels,
+        uno_n_modes,
+        uno_scalings,
+        horizontal_skips_map,
+        key=_resolve_key(key),
+    )
+
+
+def uno3d(
+    in_features: int,
+    out_features: int,
+    hidden_channels: int = 64,
+    lifting_channels: int = 256,
+    projection_channels: int = 256,
+    n_layers: int = 4,
+    uno_out_channels: Optional[Sequence[int]] = None,
+    uno_n_modes: Optional[Sequence[Sequence[int]]] = None,
+    uno_scalings: Optional[Sequence[Sequence[float]]] = None,
+    horizontal_skips_map: Optional[dict] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 3-D U-shaped Neural Operator (U-NO), ``(D, H, W, C_in) -> (D, H, W, C_out)``.
+
+    Reference:
+        Rahman et al. *U-NO: U-shaped Neural Operators* (TMLR 2023).
+        https://arxiv.org/abs/2204.11127
+
+    Args:
+        in_features: Number of input channels.
+        out_features: Number of output channels.
+        hidden_channels: Hidden width of the spectral blocks.
+        lifting_channels: Width of the lifting MLP.
+        projection_channels: Width of the projection MLP.
+        n_layers: Number of U-NO layers.
+        uno_out_channels: Per-layer output channels of the U-shape.
+        uno_n_modes: Per-layer, per-axis Fourier modes.
+        uno_scalings: Per-layer, per-axis resolution scalings.
+        horizontal_skips_map: Layer-index horizontal skip map.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (UNO).
+    """
+    from .architectures.uno import uno3d as _uno3d
+
+    return _uno3d(
+        in_features,
+        out_features,
+        hidden_channels,
+        lifting_channels,
+        projection_channels,
+        n_layers,
+        uno_out_channels,
+        uno_n_modes,
+        uno_scalings,
+        horizontal_skips_map,
+        key=_resolve_key(key),
+    )
+
+
+def lno1d(
+    in_channels: int = 1,
+    width: int = 4,
+    modes: int = 16,
+    out_channels: int = 1,
+    hidden: int = 128,
+    *,
+    use_grid: bool = False,
+    activation: str = "sin",
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 1-D Laplace Neural Operator (LNO), ``(T, C_in) -> (T, C_out)``.
+
+    Reference:
+        Cao, Goswami & Karniadakis, *Laplace Neural Operator for Simple
+        Differential Equations* (Nature MI 2024). https://arxiv.org/abs/2303.10528
+
+    Args:
+        in_channels: Number of input channels (a coordinate grid is appended
+            internally when ``use_grid`` is set).
+        width: Hidden channel width of the Laplace layer.
+        modes: Laplace modes along the time axis.
+        out_channels: Number of output channels.
+        hidden: Hidden width of the decoder MLP.
+        use_grid: Append the 1-D coordinate grid.
+        activation: ``"sin"`` or ``"tanh"``.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (LNO1d).
+    """
+    from .architectures.lno import lno1d as _lno1d
+
+    return _lno1d(
+        in_channels=in_channels,
+        width=width,
+        modes=modes,
+        out_channels=out_channels,
+        hidden=hidden,
+        use_grid=use_grid,
+        activation=activation,
+        key=_resolve_key(key),
+    )
+
+
+def lno2d(
+    in_channels: int = 1,
+    width: int = 16,
+    modes: Sequence[int] = (4, 4),
+    out_channels: int = 1,
+    hidden: int = 128,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 2-D Laplace Neural Operator (LNO), ``(X, Y, C_in) -> (X, Y, C_out)``.
+
+    Reference:
+        Cao, Goswami & Karniadakis, *Laplace Neural Operator for Simple
+        Differential Equations* (Nature MI 2024). https://arxiv.org/abs/2303.10528
+
+    Args:
+        in_channels: Number of input channels (2 coordinate-grid channels are
+            appended internally).
+        width: Hidden channel width of the Laplace layer.
+        modes: ``(modes1, modes2)`` Laplace modes.
+        out_channels: Number of output channels.
+        hidden: Hidden width of the decoder MLP.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (LNO2d).
+    """
+    from .architectures.lno import lno2d as _lno2d
+
+    return _lno2d(
+        in_channels=in_channels,
+        width=width,
+        modes=modes,
+        out_channels=out_channels,
+        hidden=hidden,
+        key=_resolve_key(key),
+    )
+
+
+def lno3d(
+    in_channels: int = 1,
+    width: int = 64,
+    modes: Sequence[int] = (4, 2, 2),
+    out_channels: int = 1,
+    hidden: int = 64,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 3-D Laplace Neural Operator (LNO), ``(T, X, Y, C_in) -> (T, X, Y, C_out)``.
+
+    Reference:
+        Cao, Goswami & Karniadakis, *Laplace Neural Operator for Simple
+        Differential Equations* (Nature MI 2024). https://arxiv.org/abs/2303.10528
+
+    Args:
+        in_channels: Number of input channels (3 coordinate-grid channels are
+            appended internally).
+        width: Hidden channel width of the Laplace layers.
+        modes: ``(modes1, modes2, modes3)`` Laplace modes.
+        out_channels: Number of output channels.
+        hidden: Hidden width of the decoder MLP.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (LNO3d).
+    """
+    from .architectures.lno import lno3d as _lno3d
+
+    return _lno3d(
+        in_channels=in_channels,
+        width=width,
+        modes=modes,
+        out_channels=out_channels,
+        hidden=hidden,
+        key=_resolve_key(key),
+    )
+
+
+def afno1d(
+    width: int = 32,
+    num_blocks: int = 8,
+    modes: Optional[int] = None,
+    hidden_size_factor: int = 1,
+    sparsity_threshold: float = 0.0,
+    act: Optional[Callable | str] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 1-D Adaptive Fourier Neural Operator (token-mixing layer).
+
+    Reference:
+        Guibas et al. *Adaptive Fourier Neural Operators* (NeurIPS 2021).
+        https://arxiv.org/abs/2111.13587
+
+    Args:
+        width: Channel dimension of the (channel-last) input.
+        num_blocks: Number of blocks in the block-diagonal mixing weights.
+        modes: Number of Fourier modes retained along the sequence axis
+            (``None`` keeps every mode).
+        hidden_size_factor: Width factor of the hidden mixing dimension.
+        sparsity_threshold: Softshrink threshold on the mixed spectrum.
+        act: Pointwise activation (callable or name); default exact GELU.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (AFNO1D).
+    """
+    from .architectures.afno import afno1d as _afno1d
+
+    return _afno1d(
+        width=width,
+        num_blocks=num_blocks,
+        modes=modes,
+        hidden_size_factor=hidden_size_factor,
+        sparsity_threshold=sparsity_threshold,
+        act=act,
+        key=_resolve_key(key),
+    )
+
+
+def afno2d(
+    width: int = 32,
+    num_blocks: int = 8,
+    modes: Optional[int] = None,
+    hidden_size_factor: int = 1,
+    sparsity_threshold: float = 0.0,
+    act: Optional[Callable | str] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 2-D Adaptive Fourier Neural Operator (token-mixing layer).
+
+    Reference:
+        Guibas et al. *Adaptive Fourier Neural Operators* (NeurIPS 2021).
+        https://arxiv.org/abs/2111.13587
+
+    Args:
+        width: Channel dimension of the (channel-last) input.
+        num_blocks: Number of blocks in the block-diagonal mixing weights.
+        modes: Number of Fourier modes retained per spatial axis
+            (``None`` keeps every mode).
+        hidden_size_factor: Width factor of the hidden mixing dimension.
+        sparsity_threshold: Softshrink threshold on the mixed spectrum.
+        act: Pointwise activation (callable or name); default exact GELU.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (AFNO2D).
+    """
+    from .architectures.afno import afno2d as _afno2d
+
+    return _afno2d(
+        width=width,
+        num_blocks=num_blocks,
+        modes=modes,
+        hidden_size_factor=hidden_size_factor,
+        sparsity_threshold=sparsity_threshold,
+        act=act,
+        key=_resolve_key(key),
+    )
+
+
+def afno3d(
+    width: int = 32,
+    num_blocks: int = 8,
+    modes: Optional[int] = None,
+    hidden_size_factor: int = 1,
+    sparsity_threshold: float = 0.0,
+    act: Optional[Callable | str] = None,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create a 3-D Adaptive Fourier Neural Operator (token-mixing layer).
+
+    *(experimental -- no upstream oracle; naive-reference parity)*
+
+    Reference:
+        Guibas et al. *Adaptive Fourier Neural Operators* (NeurIPS 2021).
+        https://arxiv.org/abs/2111.13587
+
+    NVlabs ships only the 1-D and 2-D AFNOs, so this 3-D variant has no
+    upstream oracle and is verified against an independently written naive
+    PyTorch reference of the paper's equations.
+
+    Args:
+        width: Channel dimension of the (channel-last) input.
+        num_blocks: Number of blocks in the block-diagonal mixing weights.
+        modes: Number of Fourier modes retained per spatial axis
+            (``None`` keeps every mode).
+        hidden_size_factor: Width factor of the hidden mixing dimension.
+        sparsity_threshold: Softshrink threshold on the mixed spectrum.
+        act: Pointwise activation (callable or name); default exact GELU.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (AFNO3D).
+    """
+    from .architectures.afno import afno3d as _afno3d
+
+    return _afno3d(
+        width=width,
+        num_blocks=num_blocks,
+        modes=modes,
+        hidden_size_factor=hidden_size_factor,
+        sparsity_threshold=sparsity_threshold,
+        act=act,
+        key=_resolve_key(key),
+    )
+
+
+def pderefiner1d(
+    n_input_scalar_components: int = 1,
+    n_input_vector_components: int = 0,
+    n_output_scalar_components: int = 1,
+    n_output_vector_components: int = 0,
+    time_history: int = 2,
+    time_future: int = 1,
+    hidden_channels: int = 64,
+    activation: str = "gelu",
+    norm: bool = True,
+    ch_mults: Sequence[int] = (1, 2, 2, 4),
+    is_attn: Sequence[bool] = (False, False, False, False),
+    mid_attn: bool = False,
+    n_blocks: int = 2,
+    param_conditioning: Optional[str] = "scalar_2",
+    use_scale_shift_norm: bool = False,
+    use1x1: bool = False,
+    padding_mode: str = "circular",
+    num_refinement_steps: int = 3,
+    min_noise_std: float = 4e-7,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create the 1-D PDE-Refiner learned part (conditioned U-Net denoiser + refinement loop).
+
+    Reference:
+        Lippe et al. *PDE-Refiner: Achieving Accurate Long Rollouts with
+        Neural PDE Solvers* (NeurIPS 2023). https://arxiv.org/abs/2308.05732
+
+    Args:
+        n_input_scalar_components: Input scalar channels.
+        n_input_vector_components: Input vector channels.
+        n_output_scalar_components: Output scalar channels.
+        n_output_vector_components: Output vector channels.
+        time_history: Number of input time steps fed to the denoiser.
+        time_future: Number of output (predicted) time steps.
+        hidden_channels: Hidden width of the U-Net.
+        activation: Activation name.
+        norm: Apply group norm in residual blocks.
+        ch_mults: Per-resolution channel multipliers.
+        is_attn: Per-resolution attention flags.
+        mid_attn: Attention at the bottleneck.
+        n_blocks: Residual blocks per resolution.
+        param_conditioning: ``"scalar"`` / ``"scalar_2"`` conditioning.
+        use_scale_shift_norm: FiLM-style scale/shift norm.
+        use1x1: 1x1 convs in residual blocks.
+        padding_mode: Conv padding mode.
+        num_refinement_steps: Deterministic refinement steps.
+        min_noise_std: Minimum noise level for the beta schedule.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (PDERefiner).
+    """
+    from .architectures.pderefiner import pderefiner1d as _pderefiner1d
+
+    return _pderefiner1d(
+        n_input_scalar_components=n_input_scalar_components,
+        n_input_vector_components=n_input_vector_components,
+        n_output_scalar_components=n_output_scalar_components,
+        n_output_vector_components=n_output_vector_components,
+        time_history=time_history,
+        time_future=time_future,
+        hidden_channels=hidden_channels,
+        activation=activation,
+        norm=norm,
+        ch_mults=ch_mults,
+        is_attn=is_attn,
+        mid_attn=mid_attn,
+        n_blocks=n_blocks,
+        param_conditioning=param_conditioning,
+        use_scale_shift_norm=use_scale_shift_norm,
+        use1x1=use1x1,
+        padding_mode=padding_mode,
+        num_refinement_steps=num_refinement_steps,
+        min_noise_std=min_noise_std,
+        key=_resolve_key(key),
+    )
+
+
+def pderefiner2d(
+    n_input_scalar_components: int = 1,
+    n_input_vector_components: int = 0,
+    n_output_scalar_components: int = 1,
+    n_output_vector_components: int = 0,
+    time_history: int = 2,
+    time_future: int = 1,
+    hidden_channels: int = 64,
+    activation: str = "gelu",
+    norm: bool = True,
+    ch_mults: Sequence[int] = (1, 2, 2, 4),
+    is_attn: Sequence[bool] = (False, False, False, False),
+    mid_attn: bool = True,
+    n_blocks: int = 2,
+    param_conditioning: Optional[str] = "scalar",
+    use_scale_shift_norm: bool = False,
+    use1x1: bool = True,
+    num_refinement_steps: int = 3,
+    min_noise_std: float = 4e-7,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create the 2-D PDE-Refiner learned part (conditioned U-Net denoiser + refinement loop).
+
+    Reference:
+        Lippe et al. *PDE-Refiner: Achieving Accurate Long Rollouts with
+        Neural PDE Solvers* (NeurIPS 2023). https://arxiv.org/abs/2308.05732
+
+    Args:
+        n_input_scalar_components: Input scalar channels.
+        n_input_vector_components: Input vector channels.
+        n_output_scalar_components: Output scalar channels.
+        n_output_vector_components: Output vector channels.
+        time_history: Number of input time steps fed to the denoiser.
+        time_future: Number of output (predicted) time steps.
+        hidden_channels: Hidden width of the U-Net.
+        activation: Activation name.
+        norm: Apply group norm in residual blocks.
+        ch_mults: Per-resolution channel multipliers.
+        is_attn: Per-resolution attention flags.
+        mid_attn: Attention at the bottleneck.
+        n_blocks: Residual blocks per resolution.
+        param_conditioning: ``"scalar"`` conditioning.
+        use_scale_shift_norm: FiLM-style scale/shift norm.
+        use1x1: 1x1 convs in residual blocks.
+        num_refinement_steps: Deterministic refinement steps.
+        min_noise_std: Minimum noise level for the beta schedule.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (PDERefiner).
+    """
+    from .architectures.pderefiner import pderefiner2d as _pderefiner2d
+
+    return _pderefiner2d(
+        n_input_scalar_components=n_input_scalar_components,
+        n_input_vector_components=n_input_vector_components,
+        n_output_scalar_components=n_output_scalar_components,
+        n_output_vector_components=n_output_vector_components,
+        time_history=time_history,
+        time_future=time_future,
+        hidden_channels=hidden_channels,
+        activation=activation,
+        norm=norm,
+        ch_mults=ch_mults,
+        is_attn=is_attn,
+        mid_attn=mid_attn,
+        n_blocks=n_blocks,
+        param_conditioning=param_conditioning,
+        use_scale_shift_norm=use_scale_shift_norm,
+        use1x1=use1x1,
+        num_refinement_steps=num_refinement_steps,
+        min_noise_std=min_noise_std,
+        key=_resolve_key(key),
+    )
+
+
+def pderefiner3d(
+    n_input_scalar_components: int = 1,
+    n_input_vector_components: int = 0,
+    n_output_scalar_components: int = 1,
+    n_output_vector_components: int = 0,
+    time_history: int = 2,
+    time_future: int = 1,
+    hidden_channels: int = 64,
+    activation: str = "gelu",
+    norm: bool = True,
+    ch_mults: Sequence[int] = (1, 2, 2, 4),
+    is_attn: Sequence[bool] = (False, False, False, False),
+    mid_attn: bool = True,
+    n_blocks: int = 2,
+    param_conditioning: Optional[str] = "scalar",
+    use_scale_shift_norm: bool = False,
+    use1x1: bool = True,
+    num_refinement_steps: int = 3,
+    min_noise_std: float = 4e-7,
+    *,
+    key: jax.Array | None = None,
+) -> eqx.Module:
+    """Create the 3-D PDE-Refiner learned part (conditioned U-Net denoiser + refinement loop).
+
+    *(experimental -- no upstream oracle; naive-reference parity)*
+
+    Reference:
+        Lippe et al. *PDE-Refiner: Achieving Accurate Long Rollouts with
+        Neural PDE Solvers* (NeurIPS 2023). https://arxiv.org/abs/2308.05732
+
+    pdearena has no conditioned 3-D U-Net (its ``threed.py`` is a
+    Maxwell-ResNet), so this 3-D variant has no upstream oracle and is
+    verified only against an independently written naive PyTorch reference.
+
+    Args:
+        n_input_scalar_components: Input scalar channels.
+        n_input_vector_components: Input vector channels.
+        n_output_scalar_components: Output scalar channels.
+        n_output_vector_components: Output vector channels.
+        time_history: Number of input time steps fed to the denoiser.
+        time_future: Number of output (predicted) time steps.
+        hidden_channels: Hidden width of the U-Net.
+        activation: Activation name.
+        norm: Apply group norm in residual blocks.
+        ch_mults: Per-resolution channel multipliers.
+        is_attn: Per-resolution attention flags.
+        mid_attn: Attention at the bottleneck.
+        n_blocks: Residual blocks per resolution.
+        param_conditioning: ``"scalar"`` conditioning.
+        use_scale_shift_norm: FiLM-style scale/shift norm.
+        use1x1: 1x1 convs in residual blocks.
+        num_refinement_steps: Deterministic refinement steps.
+        min_noise_std: Minimum noise level for the beta schedule.
+        key: JAX PRNG key (``None`` → ``PRNGKey(0)``).
+
+    Returns:
+        An ``equinox.Module`` (PDERefiner).
+    """
+    from .architectures.pderefiner import pderefiner3d as _pderefiner3d
+
+    return _pderefiner3d(
+        n_input_scalar_components=n_input_scalar_components,
+        n_input_vector_components=n_input_vector_components,
+        n_output_scalar_components=n_output_scalar_components,
+        n_output_vector_components=n_output_vector_components,
+        time_history=time_history,
+        time_future=time_future,
+        hidden_channels=hidden_channels,
+        activation=activation,
+        norm=norm,
+        ch_mults=ch_mults,
+        is_attn=is_attn,
+        mid_attn=mid_attn,
+        n_blocks=n_blocks,
+        param_conditioning=param_conditioning,
+        use_scale_shift_norm=use_scale_shift_norm,
+        use1x1=use1x1,
+        num_refinement_steps=num_refinement_steps,
+        min_noise_std=min_noise_std,
+        key=_resolve_key(key),
+    )
