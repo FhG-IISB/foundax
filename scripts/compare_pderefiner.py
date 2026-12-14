@@ -54,10 +54,18 @@ from __future__ import annotations
 import argparse
 import importlib
 import importlib.util
+import os
 import sys
 import types
 from importlib.util import find_spec
 from pathlib import Path
+
+# CPU-only discipline, pinned *before* jax/torch import so the parity run is
+# environment-independent (the swarm reruns the check command verbatim, with
+# no CUDA_VISIBLE_DEVICES set): without this JAX would grab a shared GPU and
+# OOM, and GPU float32 accumulation would lift the parity noise floor.
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+os.environ.setdefault("OMP_NUM_THREADS", "10")
 
 import jax
 import jax.numpy as jnp
