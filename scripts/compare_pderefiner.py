@@ -94,6 +94,7 @@ from _pt2eqx import compare_arrays, set_eqx_array  # noqa: E402
 
 try:
     import torch  # noqa: F401
+
     _HAS_TORCH = True
 except ImportError:
     _HAS_TORCH = False
@@ -257,7 +258,9 @@ if _HAS_TORCH:
         args = timesteps[:, None].float() * freqs[None]
         embedding = torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
         if dim % 2:
-            embedding = torch.cat([embedding, torch.zeros_like(embedding[:, :1])], dim=-1)
+            embedding = torch.cat(
+                [embedding, torch.zeros_like(embedding[:, :1])], dim=-1
+            )
         return embedding
 
     def _zero_module(module):
@@ -280,7 +283,15 @@ if _HAS_TORCH:
     class _NaiveResBlock3D(torch.nn.Module):
         """3-D residual block (2-D upstream ``ResidualBlock`` generalized)."""
 
-        def __init__(self, in_channels, out_channels, cond_channels, activation="gelu", norm=False, n_groups=1):
+        def __init__(
+            self,
+            in_channels,
+            out_channels,
+            cond_channels,
+            activation="gelu",
+            norm=False,
+            n_groups=1,
+        ):
             super().__init__()
             if activation != "gelu":
                 raise NotImplementedError(f"activation {activation!r} not implemented")
@@ -291,8 +302,16 @@ if _HAS_TORCH:
                 self.shortcut = _conv3d_layer(in_channels, out_channels, 1)
             else:
                 self.shortcut = torch.nn.Identity()
-            self.norm1 = torch.nn.GroupNorm(n_groups, in_channels) if norm else torch.nn.Identity()
-            self.norm2 = torch.nn.GroupNorm(n_groups, out_channels) if norm else torch.nn.Identity()
+            self.norm1 = (
+                torch.nn.GroupNorm(n_groups, in_channels)
+                if norm
+                else torch.nn.Identity()
+            )
+            self.norm2 = (
+                torch.nn.GroupNorm(n_groups, out_channels)
+                if norm
+                else torch.nn.Identity()
+            )
             self.cond_emb = torch.nn.Linear(cond_channels, out_channels)
 
         def forward(self, x, emb):
@@ -332,9 +351,23 @@ if _HAS_TORCH:
             return res.permute(0, 2, 1).view(*x.shape)
 
     class _NaiveDownBlock3D(torch.nn.Module):
-        def __init__(self, in_channels, out_channels, cond_channels, has_attn=False, norm=False, activation="gelu"):
+        def __init__(
+            self,
+            in_channels,
+            out_channels,
+            cond_channels,
+            has_attn=False,
+            norm=False,
+            activation="gelu",
+        ):
             super().__init__()
-            self.res = _NaiveResBlock3D(in_channels, out_channels, cond_channels, activation=activation, norm=norm)
+            self.res = _NaiveResBlock3D(
+                in_channels,
+                out_channels,
+                cond_channels,
+                activation=activation,
+                norm=norm,
+            )
             self.attn = _NaiveAttn3D(out_channels) if has_attn else torch.nn.Identity()
 
         def forward(self, x, emb):
@@ -343,9 +376,23 @@ if _HAS_TORCH:
             return x
 
     class _NaiveUpBlock3D(torch.nn.Module):
-        def __init__(self, in_channels, out_channels, cond_channels, has_attn=False, norm=False, activation="gelu"):
+        def __init__(
+            self,
+            in_channels,
+            out_channels,
+            cond_channels,
+            has_attn=False,
+            norm=False,
+            activation="gelu",
+        ):
             super().__init__()
-            self.res = _NaiveResBlock3D(in_channels + out_channels, out_channels, cond_channels, activation=activation, norm=norm)
+            self.res = _NaiveResBlock3D(
+                in_channels + out_channels,
+                out_channels,
+                cond_channels,
+                activation=activation,
+                norm=norm,
+            )
             self.attn = _NaiveAttn3D(out_channels) if has_attn else torch.nn.Identity()
 
         def forward(self, x, emb):
@@ -354,11 +401,22 @@ if _HAS_TORCH:
             return x
 
     class _NaiveMiddleBlock3D(torch.nn.Module):
-        def __init__(self, n_channels, cond_channels, has_attn=False, norm=False, activation="gelu"):
+        def __init__(
+            self,
+            n_channels,
+            cond_channels,
+            has_attn=False,
+            norm=False,
+            activation="gelu",
+        ):
             super().__init__()
-            self.res1 = _NaiveResBlock3D(n_channels, n_channels, cond_channels, activation=activation, norm=norm)
+            self.res1 = _NaiveResBlock3D(
+                n_channels, n_channels, cond_channels, activation=activation, norm=norm
+            )
             self.attn = _NaiveAttn3D(n_channels) if has_attn else torch.nn.Identity()
-            self.res2 = _NaiveResBlock3D(n_channels, n_channels, cond_channels, activation=activation, norm=norm)
+            self.res2 = _NaiveResBlock3D(
+                n_channels, n_channels, cond_channels, activation=activation, norm=norm
+            )
 
         def forward(self, x, emb):
             x = self.res1(x, emb)
@@ -377,7 +435,9 @@ if _HAS_TORCH:
     class _NaiveUpsample3D(torch.nn.Module):
         def __init__(self, n_channels):
             super().__init__()
-            self.conv = torch.nn.ConvTranspose3d(n_channels, n_channels, (4, 4, 4), (2, 2, 2), (1, 1, 1))
+            self.conv = torch.nn.ConvTranspose3d(
+                n_channels, n_channels, (4, 4, 4), (2, 2, 2), (1, 1, 1)
+            )
 
         def forward(self, x):
             return self.conv(x)
@@ -413,7 +473,9 @@ if _HAS_TORCH:
             if activation != "gelu":
                 raise NotImplementedError(f"activation {activation!r} not implemented")
             if use_scale_shift_norm:
-                raise NotImplementedError("use_scale_shift_norm not supported in naive reference")
+                raise NotImplementedError(
+                    "use_scale_shift_norm not supported in naive reference"
+                )
             if param_conditioning is not None and param_conditioning != "scalar":
                 raise NotImplementedError(
                     f"naive reference supports only 'scalar' conditioning, got {param_conditioning!r}"
@@ -424,7 +486,9 @@ if _HAS_TORCH:
             self.n_output_vector_components = n_output_vector_components
             self.hidden_channels = hidden_channels
             n_resolutions = len(ch_mults)
-            insize = time_history * (n_input_scalar_components + n_input_vector_components * 2)
+            insize = time_history * (
+                n_input_scalar_components + n_input_vector_components * 2
+            )
             n_channels = hidden_channels
             time_embed_dim = hidden_channels * 4
             self.activation = torch.nn.GELU()
@@ -448,8 +512,12 @@ if _HAS_TORCH:
                 for _ in range(n_blocks):
                     down.append(
                         _NaiveDownBlock3D(
-                            in_channels, out_channels, time_embed_dim,
-                            has_attn=is_attn[i], norm=norm, activation=activation,
+                            in_channels,
+                            out_channels,
+                            time_embed_dim,
+                            has_attn=is_attn[i],
+                            norm=norm,
+                            activation=activation,
                         )
                     )
                     in_channels = out_channels
@@ -458,7 +526,11 @@ if _HAS_TORCH:
             self.down = torch.nn.ModuleList(down)
 
             self.middle = _NaiveMiddleBlock3D(
-                out_channels, time_embed_dim, has_attn=mid_attn, norm=norm, activation=activation
+                out_channels,
+                time_embed_dim,
+                has_attn=mid_attn,
+                norm=norm,
+                activation=activation,
             )
 
             up = []
@@ -468,15 +540,23 @@ if _HAS_TORCH:
                 for _ in range(n_blocks):
                     up.append(
                         _NaiveUpBlock3D(
-                            in_channels, out_channels, time_embed_dim,
-                            has_attn=is_attn[i], norm=norm, activation=activation,
+                            in_channels,
+                            out_channels,
+                            time_embed_dim,
+                            has_attn=is_attn[i],
+                            norm=norm,
+                            activation=activation,
                         )
                     )
                 out_channels = in_channels // ch_mults[i]
                 up.append(
                     _NaiveUpBlock3D(
-                        in_channels, out_channels, time_embed_dim,
-                        has_attn=is_attn[i], norm=norm, activation=activation,
+                        in_channels,
+                        out_channels,
+                        time_embed_dim,
+                        has_attn=is_attn[i],
+                        norm=norm,
+                        activation=activation,
                     )
                 )
                 in_channels = out_channels
@@ -484,20 +564,30 @@ if _HAS_TORCH:
                     up.append(_NaiveUpsample3D(in_channels))
             self.up = torch.nn.ModuleList(up)
 
-            self.norm = torch.nn.GroupNorm(8, n_channels) if norm else torch.nn.Identity()
-            out_channels = time_future * (n_output_scalar_components + n_output_vector_components * 2)
-            self.final = _zero_module(_conv3d_layer(in_channels, out_channels, 1 if use1x1 else 3))
+            self.norm = (
+                torch.nn.GroupNorm(8, n_channels) if norm else torch.nn.Identity()
+            )
+            out_channels = time_future * (
+                n_output_scalar_components + n_output_vector_components * 2
+            )
+            self.final = _zero_module(
+                _conv3d_layer(in_channels, out_channels, 1 if use1x1 else 3)
+            )
 
         def forward(self, x, time=None, z=None):
             orig_shape = x.shape
             x = x.reshape(x.size(0), -1, *x.shape[3:])  # collapse (T, C)
             emb = 0
             if time is not None:
-                emb = emb + self.time_embed(_fourier_embedding(time, self.hidden_channels))
+                emb = emb + self.time_embed(
+                    _fourier_embedding(time, self.hidden_channels)
+                )
             if z is not None:
                 if z.ndim == 1:
                     z = z[:, None]
-                emb = emb + self.pde_emb(_fourier_embedding(z[..., 0], self.hidden_channels))
+                emb = emb + self.pde_emb(
+                    _fourier_embedding(z[..., 0], self.hidden_channels)
+                )
             x = self.image_proj(x)
             h = [x]
             for m in self.down:
@@ -516,7 +606,8 @@ if _HAS_TORCH:
                     x = m(x, emb)
             x = self.final(self.activation(self.norm(x)))
             return x.reshape(
-                orig_shape[0], -1,
+                orig_shape[0],
+                -1,
                 (self.n_output_scalar_components + self.n_output_vector_components * 2),
                 *orig_shape[3:],
             )
@@ -700,23 +791,48 @@ def _build_pair_3d(seed, *, hidden, ch_mults, n_blocks, D, H, W):
 
 
 def _build_pair(
-    pdearena_root, seed, *, hidden, ch_mults, n_blocks, dims, ndim, param_conditioning, mid_attn=False,
+    pdearena_root,
+    seed,
+    *,
+    hidden,
+    ch_mults,
+    n_blocks,
+    dims,
+    ndim,
+    param_conditioning,
+    mid_attn=False,
 ):
     """Dispatch to the 1-D/2-D/3-D pair builders."""
     if ndim == 1:
         return _build_pair_1d(
-            pdearena_root, seed, hidden=hidden, ch_mults=ch_mults, n_blocks=n_blocks,
-            L=dims[0], param_conditioning=param_conditioning, mid_attn=mid_attn,
+            pdearena_root,
+            seed,
+            hidden=hidden,
+            ch_mults=ch_mults,
+            n_blocks=n_blocks,
+            L=dims[0],
+            param_conditioning=param_conditioning,
+            mid_attn=mid_attn,
         )
     if ndim == 2:
         return _build_pair_2d(
-            pdearena_root, seed, hidden=hidden, ch_mults=ch_mults, n_blocks=n_blocks,
-            H=dims[0], W=dims[1],
+            pdearena_root,
+            seed,
+            hidden=hidden,
+            ch_mults=ch_mults,
+            n_blocks=n_blocks,
+            H=dims[0],
+            W=dims[1],
         )
     if ndim == 3:
         return _build_pair_3d(
-            seed, hidden=hidden, ch_mults=ch_mults, n_blocks=n_blocks,
-            D=dims[0], H=dims[1], W=dims[2],
+            seed,
+            hidden=hidden,
+            ch_mults=ch_mults,
+            n_blocks=n_blocks,
+            D=dims[0],
+            H=dims[1],
+            W=dims[2],
         )
     raise ValueError(f"ndim {ndim} not supported")
 
@@ -736,8 +852,15 @@ def compare_denoise_step(
 ) -> bool:
     """Single denoising step with identical (time, noise, input) -- the gate."""
     pt, eqx = _build_pair(
-        pdearena_root, seed, hidden=hidden, ch_mults=ch_mults, n_blocks=n_blocks,
-        dims=dims, ndim=ndim, param_conditioning=param_conditioning, mid_attn=mid_attn,
+        pdearena_root,
+        seed,
+        hidden=hidden,
+        ch_mults=ch_mults,
+        n_blocks=n_blocks,
+        dims=dims,
+        ndim=ndim,
+        param_conditioning=param_conditioning,
+        mid_attn=mid_attn,
     )
     th = eqx.denoiser.time_history
     perm = (0, *range(2, ndim + 2), 1)  # (T, C, *spatial) -> (T, *spatial, C)
@@ -755,6 +878,8 @@ def compare_denoise_step(
     eqx_out = np.asarray(eqx.denoise(x_j, t * eqx.time_multiplier, z=z_j))
 
     tag = f"PDERefiner denoise h{hidden} {'x'.join(map(str, dims))} t={t}"
+    if ndim == 3:
+        tag += " (naive, experimental)"
     return compare_arrays(tag, pt_out.transpose(*perm), eqx_out, atol=2e-4, rtol=0.0)
 
 
@@ -799,10 +924,16 @@ def compare_rollout(
     from foundax.architectures.pderefiner import ddpm_step
 
     pt, eqx = _build_pair(
-        pdearena_root, seed, hidden=hidden, ch_mults=ch_mults, n_blocks=n_blocks,
-        dims=dims, ndim=ndim, param_conditioning=param_conditioning,
+        pdearena_root,
+        seed,
+        hidden=hidden,
+        ch_mults=ch_mults,
+        n_blocks=n_blocks,
+        dims=dims,
+        ndim=ndim,
+        param_conditioning=param_conditioning,
     )
-    acp = np.asarray(eqx.alphas_cumprod)
+    acp = np.asarray(eqx.alphas_cumprod.value)
     th = eqx.denoiser.time_history
     tf = eqx.denoiser.time_future
     perm = (0, *range(2, ndim + 2), 1)
@@ -813,8 +944,12 @@ def compare_rollout(
     z_j = jnp.asarray(zv)
 
     rng = np.random.default_rng(seed + 7)
-    x_t = torch.tensor(rng.standard_normal((1, th - tf, 1, *dims)).astype(np.float32))  # history
-    y_noised_t = torch.tensor(rng.standard_normal((1, tf, 1, *dims)).astype(np.float32))  # initial noise
+    x_t = torch.tensor(
+        rng.standard_normal((1, th - tf, 1, *dims)).astype(np.float32)
+    )  # history
+    y_noised_t = torch.tensor(
+        rng.standard_normal((1, tf, 1, *dims)).astype(np.float32)
+    )  # initial noise
     x_j = x_t[0].numpy().transpose(*perm)
     y_j = y_noised_t[0].numpy().transpose(*perm)
     mult = eqx.time_multiplier
@@ -825,20 +960,32 @@ def compare_rollout(
         time_t = torch.full((1,), t * mult)
         with torch.no_grad():
             pred_t = pt(x_in_t, time=time_t, z=zt)[0].numpy()  # (1, tf, C, *spatial)
-        vn_t = rng.standard_normal((1, tf, 1, *dims)).astype(np.float32) if t > 0 else None
-        y_noised_t = torch.tensor(_np_ddpm_step(pred_t, t, y_noised_t.numpy(), acp, vn_t))
+        vn_t = (
+            rng.standard_normal((1, tf, 1, *dims)).astype(np.float32) if t > 0 else None
+        )
+        y_noised_t = torch.tensor(
+            _np_ddpm_step(pred_t, t, y_noised_t.numpy(), acp, vn_t)
+        )
         # foundax side, same noise
         x_in_j = np.concatenate([x_j, y_j], axis=0)
         pred_j = np.asarray(eqx.denoise(x_in_j, t * mult, z_j))  # (tf, *spatial, C)
         vn_j = vn_t[0].transpose(*perm) if vn_t is not None else None
-        y_j = np.asarray(ddpm_step(pred_j, t, y_j, eqx.alphas_cumprod, vn_j))
+        y_j = np.asarray(ddpm_step(pred_j, t, y_j, eqx.alphas_cumprod.value, vn_j))
 
     tag = f"PDERefiner rollout h{hidden} {'x'.join(map(str, dims))}"
-    return compare_arrays(tag, y_noised_t[0].numpy().transpose(*perm), y_j, atol=2e-4, rtol=0.0)
+    if ndim == 3:
+        tag += " (naive, experimental)"
+    return compare_arrays(
+        tag, y_noised_t[0].numpy().transpose(*perm), y_j, atol=2e-4, rtol=0.0
+    )
 
 
 def run_structural_check(seed: int) -> int:
-    from foundax.architectures.pderefiner import pderefiner1d, pderefiner2d, pderefiner3d
+    from foundax.architectures.pderefiner import (
+        pderefiner1d,
+        pderefiner2d,
+        pderefiner3d,
+    )
 
     print("[PDERefiner] Structural check (JAX only)")
     ok = True
@@ -906,59 +1053,129 @@ def main(argv=None) -> int:
     ok = [
         # 2-D oracle parity (T15 regression guard)
         compare_denoise_step(
-            args.pderefiner_root, args.seed,
-            hidden=16, ch_mults=(1, 2, 2), n_blocks=2, dims=(16, 16), t=2, ndim=2,
+            args.pderefiner_root,
+            args.seed,
+            hidden=16,
+            ch_mults=(1, 2, 2),
+            n_blocks=2,
+            dims=(16, 16),
+            t=2,
+            ndim=2,
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 1,
-            hidden=32, ch_mults=(1, 2, 2, 4), n_blocks=2, dims=(16, 16), t=0, ndim=2,
+            args.pderefiner_root,
+            args.seed + 1,
+            hidden=32,
+            ch_mults=(1, 2, 2, 4),
+            n_blocks=2,
+            dims=(16, 16),
+            t=0,
+            ndim=2,
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 2,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(8, 8), t=3, ndim=2,
+            args.pderefiner_root,
+            args.seed + 2,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(8, 8),
+            t=3,
+            ndim=2,
         ),
         compare_rollout(
-            args.pderefiner_root, args.seed + 3,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(8, 8), ndim=2,
+            args.pderefiner_root,
+            args.seed + 3,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(8, 8),
+            ndim=2,
         ),
         # 1-D oracle parity (pdearena oned_unet, KS-1D config)
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 10,
-            hidden=64, ch_mults=(1, 2, 2, 4), n_blocks=2, dims=(128,), t=2, ndim=1,
+            args.pderefiner_root,
+            args.seed + 10,
+            hidden=64,
+            ch_mults=(1, 2, 2, 4),
+            n_blocks=2,
+            dims=(128,),
+            t=2,
+            ndim=1,
             param_conditioning="scalar_2",
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 11,
-            hidden=64, ch_mults=(1, 2, 2, 4), n_blocks=2, dims=(64,), t=0, ndim=1,
+            args.pderefiner_root,
+            args.seed + 11,
+            hidden=64,
+            ch_mults=(1, 2, 2, 4),
+            n_blocks=2,
+            dims=(64,),
+            t=0,
+            ndim=1,
             param_conditioning="scalar_2",
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 12,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(64,), t=3, ndim=1,
+            args.pderefiner_root,
+            args.seed + 12,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(64,),
+            t=3,
+            ndim=1,
             param_conditioning="scalar",
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 14,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(64,), t=1, ndim=1,
-            param_conditioning="scalar", mid_attn=True,
+            args.pderefiner_root,
+            args.seed + 14,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(64,),
+            t=1,
+            ndim=1,
+            param_conditioning="scalar",
+            mid_attn=True,
         ),
         compare_rollout(
-            args.pderefiner_root, args.seed + 13,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(64,), ndim=1,
+            args.pderefiner_root,
+            args.seed + 13,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(64,),
+            ndim=1,
             param_conditioning="scalar_2",
         ),
         # 3-D experimental -- naive-reference parity (no upstream oracle)
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 20,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(8, 8, 8), t=2, ndim=3,
+            args.pderefiner_root,
+            args.seed + 20,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(8, 8, 8),
+            t=2,
+            ndim=3,
         ),
         compare_denoise_step(
-            args.pderefiner_root, args.seed + 21,
-            hidden=16, ch_mults=(1, 2, 2), n_blocks=1, dims=(8, 8, 8), t=0, ndim=3,
+            args.pderefiner_root,
+            args.seed + 21,
+            hidden=16,
+            ch_mults=(1, 2, 2),
+            n_blocks=1,
+            dims=(8, 8, 8),
+            t=0,
+            ndim=3,
         ),
         compare_rollout(
-            args.pderefiner_root, args.seed + 22,
-            hidden=8, ch_mults=(1, 2), n_blocks=1, dims=(8, 8, 8), ndim=3,
+            args.pderefiner_root,
+            args.seed + 22,
+            hidden=8,
+            ch_mults=(1, 2),
+            n_blocks=1,
+            dims=(8, 8, 8),
+            ndim=3,
         ),
     ]
     return 0 if all(ok) else 1

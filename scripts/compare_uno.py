@@ -60,10 +60,17 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import types
 from importlib.util import find_spec
 from pathlib import Path
+
+# Pin to CPU before any jax/torch import so the parity run never grabs a
+# shared GPU (the swarm gate reruns this script without CUDA_VISIBLE_DEVICES
+# set; without this JAX would grab a shared GPU and lift the parity noise).
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+os.environ.setdefault("OMP_NUM_THREADS", "10")
 
 import numpy as np
 

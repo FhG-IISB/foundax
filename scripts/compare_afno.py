@@ -58,10 +58,17 @@ from __future__ import annotations
 import argparse
 import ast
 import functools
+import os
 import sys
 import types
 from importlib.util import find_spec
 from pathlib import Path
+
+# Pin to CPU before any jax/torch import so the parity run never grabs a
+# shared GPU (the swarm gate reruns this script without CUDA_VISIBLE_DEVICES
+# set; without this JAX would grab a shared GPU and lift the parity noise).
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+os.environ.setdefault("OMP_NUM_THREADS", "10")
 
 import jax
 import jax.numpy as jnp
@@ -152,17 +159,21 @@ class NaiveAFNO3D:
         nn = torch.nn
         t = torch
         self.w1 = nn.Parameter(
-            self.scale * t.randn(2, num_blocks, self.block_size, self.block_size * hidden_size_factor)
+            self.scale
+            * t.randn(
+                2, num_blocks, self.block_size, self.block_size * hidden_size_factor
+            )
         )
         self.b1 = nn.Parameter(
             self.scale * t.randn(2, num_blocks, self.block_size * hidden_size_factor)
         )
         self.w2 = nn.Parameter(
-            self.scale * t.randn(2, num_blocks, self.block_size * hidden_size_factor, self.block_size)
+            self.scale
+            * t.randn(
+                2, num_blocks, self.block_size * hidden_size_factor, self.block_size
+            )
         )
-        self.b2 = nn.Parameter(
-            self.scale * t.randn(2, num_blocks, self.block_size)
-        )
+        self.b2 = nn.Parameter(self.scale * t.randn(2, num_blocks, self.block_size))
 
     def eval(self):
         return self
@@ -339,10 +350,7 @@ def compare_parity_1d(
     x_j = x_t[0].reshape(N, C).numpy()  # unbatched channel-last
     eqx_out = eqx_m(x_j)
 
-    tag = (
-        f"AFNO1D N{N} C{C} blocks{num_blocks} thr{sparsity_threshold} "
-        f"act={act_name}"
-    )
+    tag = f"AFNO1D N{N} C{C} blocks{num_blocks} thr{sparsity_threshold} act={act_name}"
     return compare_arrays(tag, pt_out, eqx_out)
 
 
@@ -526,71 +534,135 @@ def main(argv=None) -> int:
         compare_parity(
             args.afno_root,
             args.seed,
-            H=16, W=16, C=32, num_blocks=4, sparsity_threshold=0.01,
+            H=16,
+            W=16,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.01,
         ),
         compare_parity(
             args.afno_root,
             args.seed + 1,
-            H=16, W=16, C=32, num_blocks=4, sparsity_threshold=0.0,
+            H=16,
+            W=16,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.0,
         ),
         compare_parity(
             args.afno_root,
             args.seed + 2,
-            H=15, W=17, C=16, num_blocks=4, sparsity_threshold=0.01,
+            H=15,
+            W=17,
+            C=16,
+            num_blocks=4,
+            sparsity_threshold=0.01,
         ),
         compare_parity(
             args.afno_root,
             args.seed + 3,
-            H=32, W=24, C=64, num_blocks=8, sparsity_threshold=0.01,
+            H=32,
+            W=24,
+            C=64,
+            num_blocks=8,
+            sparsity_threshold=0.01,
         ),
         compare_parity(
             args.afno_root,
             args.seed + 4,
-            H=8, W=8, C=16, num_blocks=2, sparsity_threshold=0.01,
+            H=8,
+            W=8,
+            C=16,
+            num_blocks=2,
+            sparsity_threshold=0.01,
         ),
         # 1-D upstream-oracle parity — NVlabs-default (relu, thr 0.01)
         # and DPOT-style (exact GELU, thr 0.0).
         compare_parity_1d(
             args.afno_root,
             args.seed + 10,
-            N=32, C=32, num_blocks=4, sparsity_threshold=0.01, act_name="relu",
+            N=32,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.01,
+            act_name="relu",
         ),
         compare_parity_1d(
             args.afno_root,
             args.seed + 11,
-            N=32, C=32, num_blocks=4, sparsity_threshold=0.0, act_name="gelu",
+            N=32,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.0,
+            act_name="gelu",
         ),
         compare_parity_1d(
             args.afno_root,
             args.seed + 12,
-            N=16, C=16, num_blocks=2, sparsity_threshold=0.01, act_name="relu",
+            N=16,
+            C=16,
+            num_blocks=2,
+            sparsity_threshold=0.01,
+            act_name="relu",
         ),
         compare_parity_1d(
             args.afno_root,
             args.seed + 13,
-            N=48, C=64, num_blocks=8, sparsity_threshold=0.01, act_name="relu",
+            N=48,
+            C=64,
+            num_blocks=8,
+            sparsity_threshold=0.01,
+            act_name="relu",
         ),
         compare_parity_1d(
             args.afno_root,
             args.seed + 14,
-            N=31, C=32, num_blocks=4, sparsity_threshold=0.0, act_name="gelu",
+            N=31,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.0,
+            act_name="gelu",
         ),
         # 3-D naive-reference parity (experimental — no upstream oracle).
         compare_parity_3d_naive(
             args.seed + 20,
-            D=8, H=8, W=8, C=32, num_blocks=4, sparsity_threshold=0.01, act_name="relu",
+            D=8,
+            H=8,
+            W=8,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.01,
+            act_name="relu",
         ),
         compare_parity_3d_naive(
             args.seed + 21,
-            D=8, H=8, W=8, C=32, num_blocks=4, sparsity_threshold=0.0, act_name="gelu",
+            D=8,
+            H=8,
+            W=8,
+            C=32,
+            num_blocks=4,
+            sparsity_threshold=0.0,
+            act_name="gelu",
         ),
         compare_parity_3d_naive(
             args.seed + 22,
-            D=6, H=7, W=9, C=16, num_blocks=4, sparsity_threshold=0.01, act_name="relu",
+            D=6,
+            H=7,
+            W=9,
+            C=16,
+            num_blocks=4,
+            sparsity_threshold=0.01,
+            act_name="relu",
         ),
         compare_parity_3d_naive(
             args.seed + 23,
-            D=12, H=10, W=8, C=64, num_blocks=8, sparsity_threshold=0.0, act_name="gelu",
+            D=12,
+            H=10,
+            W=8,
+            C=64,
+            num_blocks=8,
+            sparsity_threshold=0.0,
+            act_name="gelu",
         ),
         # DPOT self-consistency (regression guard, bitwise).
         compare_self_consistency(args.seed),

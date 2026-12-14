@@ -186,8 +186,10 @@ def test_pderefiner2d_defaults_match_upstream_config():
 def test_betas_match_upstream_formula():
     m = _tiny_model_2d()
     expected = jnp.asarray([4e-7 ** (k / 3) for k in reversed(range(4))], jnp.float32)
-    assert jnp.allclose(m.betas, expected, atol=1e-12)
-    assert jnp.allclose(m.alphas_cumprod, jnp.cumprod(1.0 - m.betas), atol=1e-12)
+    assert jnp.allclose(m.betas.value, expected, atol=1e-12)
+    assert jnp.allclose(
+        m.alphas_cumprod.value, jnp.cumprod(1.0 - m.betas.value), atol=1e-12
+    )
 
 
 def test_zero_module_init():
@@ -441,7 +443,9 @@ def test_denoise_vmap_batches_1d():
     m = _tiny_model_1d()
     x = jax.random.normal(KEY, (4, 2, 16, 1))  # (B, T, L, C)
     batched = jax.vmap(
-        lambda x: m.denoise(x, time=2 * m.time_multiplier, z=jnp.asarray([0.001, 0.002]))
+        lambda x: m.denoise(
+            x, time=2 * m.time_multiplier, z=jnp.asarray([0.001, 0.002])
+        )
     )(x)
     assert batched.shape == (4, 1, 16, 1)
     assert jnp.all(jnp.isfinite(batched))

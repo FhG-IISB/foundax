@@ -253,7 +253,9 @@ def _transfer_weights_1d(eqx_model, pt_model):
     """Copy every trainable tensor of the upstream 1-D model into the foundax model."""
     eqx_model = copy_linear(eqx_model, [("fc0", None)], pt_model.fc0)
     pt_conv = pt_model.conv0
-    eqx_model = _copy_complex_param(eqx_model, [("conv0", None)], "pole", pt_conv.weights_pole)
+    eqx_model = _copy_complex_param(
+        eqx_model, [("conv0", None)], "pole", pt_conv.weights_pole
+    )
     eqx_model = _copy_complex_param(
         eqx_model, [("conv0", None)], "residue", pt_conv.weights_residue
     )
@@ -475,8 +477,22 @@ def main(argv=None) -> int:
     # Lorenz (grid, tanh) — the three distinct LNO1d configurations across folders.
     cases1d = [
         dict(folder="1D_Duffing_c0", width=4, modes1=16, T=64),
-        dict(folder="1D_Pendulum_c0", width=4, modes1=16, T=64, use_grid=True, activation="sin"),
-        dict(folder="1D_Lorenz_rho5", width=4, modes1=16, T=64, use_grid=True, activation="tanh"),
+        dict(
+            folder="1D_Pendulum_c0",
+            width=4,
+            modes1=16,
+            T=64,
+            use_grid=True,
+            activation="sin",
+        ),
+        dict(
+            folder="1D_Lorenz_rho5",
+            width=4,
+            modes1=16,
+            T=64,
+            use_grid=True,
+            activation="tanh",
+        ),
         dict(folder="1D_Duffing_c05", width=8, modes1=8, T=48),
     ]
     base = args.seed + len(cases3d)

@@ -369,9 +369,7 @@ class AFNO1D(eqx.Module):
         block_size = c // self.num_blocks
 
         x_fft = jnp.fft.rfft(x, axis=1, norm="ortho")  # (B, N//2+1, C)
-        x_fft = x_fft.reshape(
-            b, x_fft.shape[1], self.num_blocks, block_size
-        )
+        x_fft = x_fft.reshape(b, x_fft.shape[1], self.num_blocks, block_size)
 
         o2_real = jnp.zeros(
             (b, x_fft.shape[1], self.num_blocks, block_size),
@@ -384,8 +382,14 @@ class AFNO1D(eqx.Module):
         xi = jnp.imag(x_fft[:, :kept])
 
         o2r, o2i = _block_diagonal_mix(
-            xr, xi, self.w1, self.b1, self.w2, self.b2,
-            self.act, self.sparsity_threshold,
+            xr,
+            xi,
+            self.w1,
+            self.b1,
+            self.w2,
+            self.b2,
+            self.act,
+            self.sparsity_threshold,
         )
 
         o2_real = o2_real.at[:, :kept].set(o2r)
@@ -484,13 +488,23 @@ class AFNO3D(eqx.Module):
 
         x_fft = jnp.fft.rfftn(x, axes=(1, 2, 3), norm="ortho")  # (B, D, H, W//2+1, C)
         x_fft = x_fft.reshape(
-            b, x_fft.shape[1], x_fft.shape[2], x_fft.shape[3],
-            self.num_blocks, block_size,
+            b,
+            x_fft.shape[1],
+            x_fft.shape[2],
+            x_fft.shape[3],
+            self.num_blocks,
+            block_size,
         )
 
         o2_real = jnp.zeros(
-            (b, x_fft.shape[1], x_fft.shape[2], x_fft.shape[3],
-             self.num_blocks, block_size),
+            (
+                b,
+                x_fft.shape[1],
+                x_fft.shape[2],
+                x_fft.shape[3],
+                self.num_blocks,
+                block_size,
+            ),
             dtype=jnp.float32,
         )
         o2_imag = jnp.zeros_like(o2_real)
@@ -502,8 +516,14 @@ class AFNO3D(eqx.Module):
         xi = jnp.imag(x_fft[:, :kept_d, :kept_h, :kept_w])
 
         o2r, o2i = _block_diagonal_mix(
-            xr, xi, self.w1, self.b1, self.w2, self.b2,
-            self.act, self.sparsity_threshold,
+            xr,
+            xi,
+            self.w1,
+            self.b1,
+            self.w2,
+            self.b2,
+            self.act,
+            self.sparsity_threshold,
         )
 
         o2_real = o2_real.at[:, :kept_d, :kept_h, :kept_w].set(o2r)

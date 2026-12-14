@@ -86,6 +86,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
+from .common import Constant
 from .linear import Linear
 
 # torch ``nn.GELU()`` is the exact (erf) GELU; jax's default is the tanh
@@ -178,7 +179,11 @@ class _Conv(eqx.Module):
         *,
         key,
     ):
-        ks = (kernel_size,) * ndim if isinstance(kernel_size, int) else tuple(kernel_size)
+        ks = (
+            (kernel_size,) * ndim
+            if isinstance(kernel_size, int)
+            else tuple(kernel_size)
+        )
         ss = (strides,) * ndim if isinstance(strides, int) else tuple(strides)
         if len(ks) != ndim or len(ss) != ndim:
             raise ValueError(f"kernel/strides length must equal ndim={ndim}")
@@ -203,14 +208,22 @@ class _Conv(eqx.Module):
         if self.padding_mode == "zeros":
             padding = ((p, p),) * self.ndim
             y = jax.lax.conv_general_dilated(
-                x, self.weight, self.strides, padding, dimension_numbers=_dim_numbers(self.ndim)
+                x,
+                self.weight,
+                self.strides,
+                padding,
+                dimension_numbers=_dim_numbers(self.ndim),
             )
         else:  # circular
             if p:
                 pads = ((0, 0),) + ((p, p),) * self.ndim + ((0, 0),)
                 x = jnp.pad(x, pads, mode="wrap")
             y = jax.lax.conv_general_dilated(
-                x, self.weight, self.strides, "VALID", dimension_numbers=_dim_numbers(self.ndim)
+                x,
+                self.weight,
+                self.strides,
+                "VALID",
+                dimension_numbers=_dim_numbers(self.ndim),
             )
         if self.bias is not None:
             y = y + self.bias
@@ -272,7 +285,11 @@ class _ConvTranspose(eqx.Module):
         *,
         key,
     ):
-        ks = (kernel_size,) * ndim if isinstance(kernel_size, int) else tuple(kernel_size)
+        ks = (
+            (kernel_size,) * ndim
+            if isinstance(kernel_size, int)
+            else tuple(kernel_size)
+        )
         ss = (strides,) * ndim if isinstance(strides, int) else tuple(strides)
         if len(ks) != ndim or len(ss) != ndim:
             raise ValueError(f"kernel/strides length must equal ndim={ndim}")
@@ -415,10 +432,24 @@ class CondResidualBlock(eqx.Module):
     ):
         k1, k2, k3, k4, k5 = jax.random.split(key, 5)
         self.conv1 = _Conv(
-            in_channels, out_channels, 3, 1, 1, ndim=ndim, padding_mode=padding_mode, key=k1
+            in_channels,
+            out_channels,
+            3,
+            1,
+            1,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k1,
         )
         self.conv2 = _Conv(
-            out_channels, out_channels, 3, 1, 1, ndim=ndim, padding_mode=padding_mode, key=k2
+            out_channels,
+            out_channels,
+            3,
+            1,
+            1,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k2,
         )
         # zero_module: conv2 stays at zero at init (matches upstream)
         self.conv2 = eqx.tree_at(
@@ -428,7 +459,14 @@ class CondResidualBlock(eqx.Module):
         )
         if in_channels != out_channels:
             self.shortcut = _Conv(
-                in_channels, out_channels, 1, 1, 0, ndim=ndim, padding_mode=padding_mode, key=k3
+                in_channels,
+                out_channels,
+                1,
+                1,
+                0,
+                ndim=ndim,
+                padding_mode=padding_mode,
+                key=k3,
             )
         else:
             self.shortcut = None
@@ -513,8 +551,13 @@ class _DownBlock(eqx.Module):
     ):
         k1, k2 = jax.random.split(key)
         self.res = CondResidualBlock(
-            in_channels, out_channels, cond_channels, norm=norm, ndim=ndim,
-            padding_mode=padding_mode, key=k1,
+            in_channels,
+            out_channels,
+            cond_channels,
+            norm=norm,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k1,
         )
         self.attn = AttentionBlock(out_channels, key=k2) if has_attn else None
 
@@ -543,8 +586,13 @@ class _UpBlock(eqx.Module):
     ):
         k1, k2 = jax.random.split(key)
         self.res = CondResidualBlock(
-            in_channels + out_channels, out_channels, cond_channels, norm=norm, ndim=ndim,
-            padding_mode=padding_mode, key=k1,
+            in_channels + out_channels,
+            out_channels,
+            cond_channels,
+            norm=norm,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k1,
         )
         self.attn = AttentionBlock(out_channels, key=k2) if has_attn else None
 
@@ -561,18 +609,35 @@ class _MiddleBlock(eqx.Module):
     res2: CondResidualBlock
 
     def __init__(
-        self, n_channels, cond_channels, has_attn=False, norm=False, ndim=2,
-        padding_mode="zeros", *, key,
+        self,
+        n_channels,
+        cond_channels,
+        has_attn=False,
+        norm=False,
+        ndim=2,
+        padding_mode="zeros",
+        *,
+        key,
     ):
         k1, k2, k3 = jax.random.split(key, 3)
         self.res1 = CondResidualBlock(
-            n_channels, n_channels, cond_channels, norm=norm, ndim=ndim,
-            padding_mode=padding_mode, key=k1,
+            n_channels,
+            n_channels,
+            cond_channels,
+            norm=norm,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k1,
         )
         self.attn = AttentionBlock(n_channels, key=k2) if has_attn else None
         self.res2 = CondResidualBlock(
-            n_channels, n_channels, cond_channels, norm=norm, ndim=ndim,
-            padding_mode=padding_mode, key=k3,
+            n_channels,
+            n_channels,
+            cond_channels,
+            norm=norm,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k3,
         )
 
     def __call__(self, x, emb):
@@ -589,7 +654,16 @@ class _Downsample(eqx.Module):
     conv: _Conv
 
     def __init__(self, n_channels, ndim=2, padding_mode="zeros", *, key):
-        self.conv = _Conv(n_channels, n_channels, 3, 2, 1, ndim=ndim, padding_mode=padding_mode, key=key)
+        self.conv = _Conv(
+            n_channels,
+            n_channels,
+            3,
+            2,
+            1,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=key,
+        )
 
     def __call__(self, x):
         return self.conv(x)
@@ -682,7 +756,9 @@ class CondUnet(eqx.Module):
             raise NotImplementedError(f"ndim {ndim!r} not supported (1, 2, 3)")
         if padding_mode not in ("zeros", "circular"):
             raise NotImplementedError(f"padding_mode {padding_mode!r} not supported")
-        if param_conditioning is not None and not param_conditioning.startswith("scalar"):
+        if param_conditioning is not None and not param_conditioning.startswith(
+            "scalar"
+        ):
             raise NotImplementedError(
                 f"param_conditioning {param_conditioning!r} not implemented "
                 "(only 'scalar' and 'scalar_n' are supported)"
@@ -718,18 +794,24 @@ class CondUnet(eqx.Module):
             # ModuleList; twod_unet uses a plain Sequential for the single
             # parameter -- both transfer onto this tuple)
             n_params = (
-                1 if "_" not in param_conditioning else int(param_conditioning.split("_")[1])
+                1
+                if "_" not in param_conditioning
+                else int(param_conditioning.split("_")[1])
             )
             pkeys = jax.random.split(k_pe, n_params)
-            self.pde_embed = tuple(
-                _TimeEmbed(hidden_channels, key=pk) for pk in pkeys
-            )
+            self.pde_embed = tuple(_TimeEmbed(hidden_channels, key=pk) for pk in pkeys)
         else:
             self.pde_embed = None
 
         self.image_proj = _Conv(
-            insize, n_channels, 1 if use1x1 else 3, 1, 0 if use1x1 else 1,
-            ndim=ndim, padding_mode=padding_mode, key=k_ip,
+            insize,
+            n_channels,
+            1 if use1x1 else 3,
+            1,
+            0 if use1x1 else 1,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k_ip,
         )
 
         # down
@@ -754,13 +836,22 @@ class CondUnet(eqx.Module):
                 in_channels = out_channels
             if i < n_resolutions - 1:
                 key, k_ds = jax.random.split(key)
-                down.append(_Downsample(in_channels, ndim=ndim, padding_mode=padding_mode, key=k_ds))
+                down.append(
+                    _Downsample(
+                        in_channels, ndim=ndim, padding_mode=padding_mode, key=k_ds
+                    )
+                )
         self.down = tuple(down)
 
         key, k_mid = jax.random.split(key)
         self.middle = _MiddleBlock(
-            out_channels, time_embed_dim, has_attn=mid_attn, norm=norm,
-            ndim=ndim, padding_mode=padding_mode, key=k_mid,
+            out_channels,
+            time_embed_dim,
+            has_attn=mid_attn,
+            norm=norm,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k_mid,
         )
 
         # up
@@ -809,8 +900,14 @@ class CondUnet(eqx.Module):
         )
         key, k_fin = jax.random.split(key)
         self.final = _Conv(
-            in_channels, out_channels, 1 if use1x1 else 3, 1, 0 if use1x1 else 1,
-            ndim=ndim, padding_mode=padding_mode, key=k_fin,
+            in_channels,
+            out_channels,
+            1 if use1x1 else 3,
+            1,
+            0 if use1x1 else 1,
+            ndim=ndim,
+            padding_mode=padding_mode,
+            key=k_fin,
         )
         # zero_module: final conv stays at zero at init
         self.final = eqx.tree_at(
@@ -832,7 +929,9 @@ class CondUnet(eqx.Module):
             z = jnp.asarray(z)
             zs = z.reshape(-1) if z.ndim > 0 else z[None]
             for i in range(len(self.pde_embed)):
-                emb = emb + self.pde_embed[i](fourier_embedding(zs[i], self.hidden_channels))
+                emb = emb + self.pde_embed[i](
+                    fourier_embedding(zs[i], self.hidden_channels)
+                )
 
         x = self.image_proj(x)
 
@@ -972,8 +1071,8 @@ class PDERefiner(eqx.Module):
     """
 
     denoiser: CondUnet
-    betas: jnp.ndarray
-    alphas_cumprod: jnp.ndarray
+    betas: Constant = eqx.field(static=True)
+    alphas_cumprod: Constant = eqx.field(static=True)
     num_refinement_steps: int = eqx.field(static=True)
     min_noise_std: float = eqx.field(static=True)
     time_multiplier: float = eqx.field(static=True)
@@ -988,8 +1087,9 @@ class PDERefiner(eqx.Module):
         self.num_refinement_steps = num_refinement_steps
         self.min_noise_std = min_noise_std
         self.time_multiplier = 1000.0 / num_refinement_steps
-        self.betas = _trained_betas(num_refinement_steps, min_noise_std)
-        self.alphas_cumprod = jnp.cumprod(1.0 - self.betas)
+        betas = _trained_betas(num_refinement_steps, min_noise_std)
+        self.betas = Constant(betas)
+        self.alphas_cumprod = Constant(jnp.cumprod(1.0 - betas))
 
     @property
     def timesteps(self) -> Tuple[int, ...]:
@@ -1044,9 +1144,9 @@ class PDERefiner(eqx.Module):
                 except StopIteration:
                     key, kv = jax.random.split(key)
                     vn = jax.random.normal(kv, pred.shape, dtype=pred.dtype)
-                y = ddpm_step(pred, t, y, self.alphas_cumprod, vn)
+                y = ddpm_step(pred, t, y, self.alphas_cumprod.value, vn)
             else:
-                y = ddpm_step(pred, t, y, self.alphas_cumprod, None)
+                y = ddpm_step(pred, t, y, self.alphas_cumprod.value, None)
         return y
 
 
