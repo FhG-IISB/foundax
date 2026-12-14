@@ -8,5 +8,13 @@ compare_extra_args:
   # The oracle is pre-cloned at og_repos/AFNO-transformer (pinned 941e924).
   # Note: verify.py's clone step would create og_repos/afno from `name`; the
   # compare step points at the actual upstream dir name instead.
+  #
+  # Verified variants (scripts/compare_afno.py):
+  #   afno2d — upstream-oracle parity (NVlabs AFNO2D).
+  #   afno1d — upstream-oracle parity (NVlabs AFNO1D), NVlabs-default
+  #            (relu, thr 0.01) and DPOT-style (exact GELU, thr 0.0) configs.
+  #   afno3d — EXPERIMENTAL (no upstream oracle; naive-reference parity):
+  #            NVlabs ships only 1-D/2-D, verified against an independent
+  #            naive PyTorch reference of the paper's equations.
   - "--afno-root"
   - "{repos_dir}/AFNO-transformer"
