@@ -1,0 +1,12 @@
+name: pderefiner
+github_url: https://github.com/microsoft/pdearena
+hf_checkpoint: null            # no canonical published weights; seeded random weights, in-memory transfer
+compare_needs_pt_repo: true
+has_compare: true
+convert_extra_args: []          # no PT→msgpack conversion needed (in-memory weight transfer)
+compare_extra_args:
+  # The oracle is pre-cloned at og_repos/pdearena (pinned 78a8b03).
+  # Note: verify.py's clone step would create og_repos/pdearena from `name`; the
+  # compare step points at the actual upstream dir name instead.
+  - "--pderefiner-root"
+  - "{repos_dir}/pdearena"
