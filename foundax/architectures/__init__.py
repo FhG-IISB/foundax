@@ -71,6 +71,32 @@ from .gaot import (
     compute_neighbors as compute_neighbors,
     compute_neighbors_csr as compute_neighbors_csr,
 )
+from .uno import UNO as UNO
+from .lno import (
+    InstanceNorm2d as InstanceNorm2d,
+    InstanceNorm3d as InstanceNorm3d,
+    PR1d as PR1d,
+    PR2d as PR2d,
+    PR3d as PR3d,
+    LNO1d as LNO1d,
+    LNO2d as LNO2d,
+    LNO3d as LNO3d,
+)
+from .afno import (
+    AFNO1D as AFNO1D,
+    AFNO2D as AFNO2D,
+    AFNO3D as AFNO3D,
+    Block as Block,
+)
+from .pderefiner import (
+    CondUnet as CondUnet,
+    CondUnet1D as CondUnet1D,
+    CondUnet2D as CondUnet2D,
+    CondUnet3D as CondUnet3D,
+    CondResidualBlock as CondResidualBlock,
+    AttentionBlock as AttentionBlock,
+    PDERefiner as PDERefiner,
+)
 from .kan import (
     # bases
     BSplineBasis as BSplineBasis,

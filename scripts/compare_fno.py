@@ -32,12 +32,113 @@ from __future__ import annotations
 
 import argparse
 import sys
+import types
 from importlib.util import find_spec
 from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _pt2eqx import compare_arrays, set_eqx_array
+
+try:
+    import torch
+except ImportError:  # torch is optional; structural check runs without it
+    torch = None  # type: ignore[assignment]
+
+
+class _FactorizedTensor(torch.nn.Module):
+    """Minimal faithful Dense factorized-tensor shim for tltorch.
+
+    The legacy ``SpectralConv`` wraps every weight in an ``nn.ModuleList``,
+    so the shim must be an ``nn.Module`` subclass.
+    """
+
+    name = "Dense"
+
+    def __init__(self, tensor):
+        super().__init__()
+        self.tensor = tensor
+
+    @property
+    def shape(self):
+        return self.tensor.shape
+
+    def normal_(self, mean, std):
+        self.tensor.normal_(mean, std)
+        return self
+
+    def to_tensor(self):
+        return self.tensor
+
+    def __getitem__(self, idx):
+        return self.tensor[idx]
+
+    @staticmethod
+    def new(
+        shape,
+        rank=1.0,
+        factorization=None,
+        fixed_rank_modes=False,
+        dtype=None,
+        **kwargs,
+    ):
+        import torch
+
+        if dtype is None:
+            dtype = torch.cfloat  # tltorch Dense weights are complex by default
+        return _FactorizedTensor(torch.zeros(*shape, dtype=dtype))
+
+
+def _install_shims(neuralop_root: Path):
+    """Stub the heavy neuraloperator parent packages (tensorly/tltorch) so the
+    concrete spectral-convolution submodule imports with only torch + the
+    checked-out repo.  Same shim as ``compare_uno.py`` (T12 precedent); the
+    ``neuralop`` and ``neuralop.models`` parents are namespace packages
+    pointing at the pinned checkout so ``neuralop/__init__.py`` (which pulls
+    tensorly) never executes.
+    """
+    import torch
+
+    if find_spec("tensorly") is None:
+        tl = types.ModuleType("tensorly")
+        plugins = types.ModuleType("tensorly.plugins")
+        plugins.use_opt_einsum = lambda *a, **k: None
+        tl.plugins = plugins
+        tl.set_backend = lambda *a, **k: None
+        tl.ndim = lambda x: x.ndim
+        tl.einsum = lambda eq, *ops: torch.einsum(eq, *ops)
+        sys.modules["tensorly"] = tl
+        sys.modules["tensorly.plugins"] = plugins
+        tenalg = types.ModuleType("tensorly.tenalg")
+        tenalg.inner = lambda *a, **k: None
+        tenalg.mode_dot = lambda *a, **k: None
+        sys.modules["tensorly.tenalg"] = tenalg
+        decomp = types.ModuleType("tensorly.decomposition")
+        sys.modules["tensorly.decomposition"] = decomp
+        tt = types.ModuleType("tensorly.tucker_tensor")
+        tt.validate_tucker_rank = lambda *a, **k: None
+        sys.modules["tensorly.tucker_tensor"] = tt
+    if find_spec("tltorch") is None:
+        tlt = types.ModuleType("tltorch")
+        fac = types.ModuleType("tltorch.factorized_tensors")
+        core = types.ModuleType("tltorch.factorized_tensors.core")
+        core.FactorizedTensor = _FactorizedTensor
+        tlt.factorized_tensors = fac
+        fac.core = core
+        sys.modules["tltorch"] = tlt
+        sys.modules["tltorch.factorized_tensors"] = fac
+        sys.modules["tltorch.factorized_tensors.core"] = core
+
+    pkg = types.ModuleType("neuralop")
+    pkg.__path__ = [str(neuralop_root / "neuralop")]
+    pkg.__version__ = "2.0.0"
+    sys.modules["neuralop"] = pkg
+    mpkg = types.ModuleType("neuralop.models")
+    mpkg.__path__ = [str(neuralop_root / "neuralop" / "models")]
+    sys.modules["neuralop.models"] = mpkg
+    lpkg = types.ModuleType("neuralop.layers")
+    lpkg.__path__ = [str(neuralop_root / "neuralop" / "layers")]
+    sys.modules["neuralop.layers"] = lpkg
 
 
 def _import_upstream(neuralop_root: Path):
@@ -224,6 +325,7 @@ def main(argv=None) -> int:
     print(f"  reference: {args.neuralop_root}")
     print(f"  seed:      {args.seed}")
     print("=" * 70)
+    _install_shims(args.neuralop_root)
     ok = [
         compare_1d(args.neuralop_root, args.seed),
         compare_2d(args.neuralop_root, args.seed),

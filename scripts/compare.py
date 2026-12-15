@@ -60,6 +60,10 @@ def main() -> None:
             "gaot",
             "geofno",
             "timesfm",
+            "uno",
+            "lno",
+            "afno",
+            "pderefiner",
         ],
         help="Model family to compare",
     )
@@ -193,6 +197,40 @@ def main() -> None:
         import sys as _sys
 
         script = Path(__file__).resolve().parent / "compare_timesfm.py"
+        code = _run(
+            [_sys.executable, str(script), *extra],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+    elif args.model == "uno":
+        # Core architecture (not a vendored foundation model): dispatch
+        # directly to the top-level compare script in foundax/scripts.
+        import sys as _sys
+
+        script = Path(__file__).resolve().parent / "compare_uno.py"
+        code = _run(
+            [_sys.executable, str(script), *extra],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+    elif args.model == "lno":
+        import sys as _sys
+
+        script = Path(__file__).resolve().parent / "compare_lno.py"
+        code = _run(
+            [_sys.executable, str(script), *extra],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+    elif args.model == "afno":
+        import sys as _sys
+
+        script = Path(__file__).resolve().parent / "compare_afno.py"
+        code = _run(
+            [_sys.executable, str(script), *extra],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+    elif args.model == "pderefiner":
+        import sys as _sys
+
+        script = Path(__file__).resolve().parent / "compare_pderefiner.py"
         code = _run(
             [_sys.executable, str(script), *extra],
             cwd=Path(__file__).resolve().parents[1],

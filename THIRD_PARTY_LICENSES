@@ -37,6 +37,59 @@ upstream authors before using this implementation in commercial products.
 
 
 ────────────────────────────────────────────────────────────────────────
+Local-only parity oracles (verification references, never vendored)
+────────────────────────────────────────────────────────────────────────
+The following repositories are cloned locally into the gitignored
+`og_repos/` directory (pinned SHAs) and used strictly as numerical
+oracles by the parity-verification pipeline (`pixi run verify-<name>`
+and `scripts/parity_table.py`).  They are never vendored into foundax,
+never redistributed, and never uploaded.  The foundax ports are
+independent re-implementations verified numerically against them.
+Each retains its original license.
+
+neuraloperator
+--------------
+Project:  https://github.com/neuraloperator/neuraloperator
+Pinned:   a6648ee (2026-10-17)
+License:  MIT
+
+Used as the local numerical oracle for the FNO and U-NO parity checks
+(`neuralop.layers.spectral_convolution.SpectralConv`,
+`neuralop.models.uno.UNO`).
+
+Laplace-Neural-Operator
+-----------------------
+Project:  https://github.com/qianyingcao/Laplace-Neural-Operator
+Pinned:   78c64ef (2025-04-02)
+License:  MIT
+
+Used as the local numerical oracle for the LNO parity check
+(`3D_shallow/LNO.py` variant 1 and the 1-D/2-D example `main.py` classes).
+
+AFNO-transformer
+----------------
+Project:  https://github.com/NVlabs/AFNO-transformer
+Pinned:   941e924 (2022-05-01)
+License:  Creative Commons Attribution Non Commercial Share Alike 4.0
+          (CC BY-NC-SA 4.0) — LOCAL ORACLE ONLY, never redistributed.
+
+Used as the local numerical oracle for the AFNO 1-D/2-D parity checks
+(`afno/afno1d.py`, `afno/afno2d.py`).  Because of the non-commercial
+license, this checkout stays entirely inside `og_repos/` and no code
+from it is copied into the foundax tree.
+
+pdearena
+--------
+Project:  https://github.com/microsoft/pdearena
+Pinned:   78a8b03 (2024-09-14)
+License:  MIT
+
+Used as the local numerical oracle for the PDE-Refiner parity checks
+(`pdearena/modules/conditioned/twod_unet.py`,
+`pdearena/modules/conditioned/oned_unet.py`).
+
+
+────────────────────────────────────────────────────────────────────────
 Walrus
 ────────────────────────────────────────────────────────────────────────
 Project:  https://github.com/PolymathicAI/walrus

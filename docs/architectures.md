@@ -27,6 +27,10 @@ Direct Equinox implementations in `foundax/architectures/`, exposed via `foundax
 | `fx.transolver`, `fx.transolver2d`, `fx.transolver3d` | Transolver (Physics-Attention) | Wu et al., ICML 2024 — [arXiv:2402.02366](https://arxiv.org/abs/2402.02366); code from [thuml/Transolver](https://github.com/thuml/Transolver) | Slice-based linear attention over learnable physical groups; unstructured + structured 2D/3D variants |
 | `fx.sfno2d` | Spherical Fourier Neural Operator | Bonev et al., ICML 2023 — [arXiv:2306.03838](https://arxiv.org/abs/2306.03838); reference code [NVIDIA/torch-harmonics](https://github.com/NVIDIA/torch-harmonics) | FFT replaced by a real-valued spherical harmonic transform (pure-JAX, no exotic deps); Gauss–Legendre or equiangular grid |
 | `fx.gaot`, `fx.gaot.S/M/L`, `fx.gaot_S/M/L` | GAOT | Gao et al., NeurIPS 2025 — [arXiv:2505.18781](https://arxiv.org/abs/2505.18781); code from [camlab-ethz/GAOT](https://github.com/camlab-ethz/GAOT) (**no upstream license**) | MAGNO encoder → UViT transformer → MAGNO decoder; geometry-aware operator learning on arbitrary meshes with CSR neighbor graphs |
+| `fx.uno`, `fx.uno1d`, `fx.uno2d`, `fx.uno3d` | U-NO (U-shaped Neural Operator) | Rahman et al., TMLR 2023 — [arXiv:2204.11127](https://arxiv.org/abs/2204.11127); parity oracle [neuraloperator/neuraloperator](https://github.com/neuraloperator/neuraloperator) | U-shaped encoder–decoder over the FNO spectral stack with horizontal skips and spectral/bicubic/linear resampling |
+| `fx.lno1d`, `fx.lno2d`, `fx.lno3d` | LNO (Laplace Neural Operator) | Cao, Goswami & Karniadakis 2024 — [arXiv:2303.10528](https://arxiv.org/abs/2303.10528); parity oracle [qianyingcao/Laplace-Neural-Operator](https://github.com/qianyingcao/Laplace-Neural-Operator) | Laplace transform along the time axis with trainable poles/residues; 1-D ODE, 2-D beam and 3-D shallow-water variants |
+| `fx.afno1d`, `fx.afno2d`, `fx.afno3d` | AFNO (Adaptive Fourier Neural Operator) | Guibas et al., NeurIPS 2021 — [arXiv:2111.13587](https://arxiv.org/abs/2111.13587); parity oracle [NVlabs/AFNO-transformer](https://github.com/NVlabs/AFNO-transformer) (**CC BY-NC-SA 4.0**, local oracle only) | Fourier token mixing with block-diagonal channel mixing and softshrink sparsity. `afno3d` is **experimental** (no upstream oracle; naive-reference parity) |
+| `fx.pderefiner1d`, `fx.pderefiner2d`, `fx.pderefiner3d` | PDE-Refiner | Lippe et al., NeurIPS 2023 — [arXiv:2308.05732](https://arxiv.org/abs/2308.05732); parity oracle [microsoft/pdearena](https://github.com/microsoft/pdearena) | Conditioned U-Net denoiser + deterministic DDPM refinement loop. `pderefiner3d` is **experimental** (no upstream oracle; naive-reference parity) |
 
 See [Core Models](core-models.md) for detailed usage notes per family.
 
@@ -119,31 +123,68 @@ For every wired-up architecture we run a numerical-parity test that **instantiat
 
 | Architecture | Test | Input → Output | Max abs diff | Rel L2 | PyTorch reference |
 |---|---|---|---|---|---|
-| Transolver | Transolver Irregular | (64, 2) coords + (64, 1) func → (64, 1) | 3.066e-06 | 3.514e-05 | [thuml/Transolver](https://github.com/thuml/Transolver) |
-|  | Transolver Structured2D | (16, 16, 2) coords + (16, 16, 1) func → (256, 1)¹ | 8.401e-07 | 3.529e-06 |  |
-| SFNO | SHT forward | (32, 64) lat-lon → (8, 8) | 3.332e-08 | 1.610e-07 | [NVIDIA/torch-harmonics](https://github.com/NVIDIA/torch-harmonics) |
-|  | SHT inverse | (8, 8) spectral → (32, 64) | 1.192e-07 | 1.105e-07 |  |
-|  | SphericalConv2d | (32, 64, 2) → (32, 64, 3) | 3.353e-08 | 2.249e-07 |  |
-|  | SFNO2d full | (16, 32, 3) → (16, 32, 2) | 4.780e-05 | 4.182e-05 |  |
-| FFNO | FactorizedSpectralConv2d | (16, 16, 8) → (16, 16, 8) | 2.384e-07 | 1.159e-07 | [alasdairtran/fourierflow](https://github.com/alasdairtran/fourierflow) |
+| Transolver | Transolver Irregular | (64, 2) coords + (64, 1) func → (64, 1) | 3.081e-06 | 3.547e-05 | [thuml/Transolver](https://github.com/thuml/Transolver) |
+|  | Transolver Structured2D | (16, 16, 2) coords + (16, 16, 1) func → (256, 1)¹ | 7.786e-07 | 3.627e-06 |  |
+| SFNO | SHT forward | (32, 64) lat-lon → (8, 8) | 3.778e-08 | 1.573e-07 | [NVIDIA/torch-harmonics](https://github.com/NVIDIA/torch-harmonics) |
+|  | SHT inverse | (8, 8) spectral → (32, 64) | 1.192e-07 | 1.069e-07 |  |
+|  | SphericalConv2d | (32, 64, 2) → (32, 64, 3) | 3.912e-08 | 1.973e-07 |  |
+|  | SFNO2d full | (16, 32, 3) → (16, 32, 2) | 4.782e-05 | 4.181e-05 |  |
+| FFNO | FactorizedSpectralConv2d | (16, 16, 8) → (16, 16, 8) | 2.384e-07 | 1.144e-07 | [alasdairtran/fourierflow](https://github.com/alasdairtran/fourierflow) |
 |  | FactorizedSpectralConv3d | (8, 10, 12, 6) → (8, 10, 12, 6) | 5.364e-07 | 1.340e-07 |  |
-| FNO | SpectralConv1d | (32, 4) → (32, 6) | 3.576e-07 | 1.797e-07 | [neuraloperator/neuraloperator](https://github.com/neuraloperator/neuraloperator) |
-|  | SpectralConv2d | (16, 20, 3) → (16, 20, 5) | 3.576e-07 | 1.921e-07 |  |
-|  | SpectralConv3d | (12, 14, 16, 3) → (12, 14, 16, 4) | 3.576e-07 | 2.049e-07 |  |
-| WNO² | WNO1d structural | (32, 2) → (32, 2) | — | — | [TapasTripura/WNO](https://github.com/TapasTripura/WNO) |
+| FNO | SpectralConv1d | (32, 4) → (32, 6) | 2.384e-07 | 1.925e-07 | [neuraloperator/neuraloperator](https://github.com/neuraloperator/neuraloperator) |
+|  | SpectralConv2d | (16, 20, 3) → (16, 20, 5) | 3.129e-07 | 2.058e-07 |  |
+|  | SpectralConv3d | (12, 14, 16, 3) → (12, 14, 16, 4) | 3.576e-07 | 2.340e-07 |  |
+| WNO² | WNO1d structural | (32, 2) → (32, 2) | — | — | [TapasTripura/WNO](https://github.com/TapasTripura/WNO) (structural only) |
 |  | WNO2d structural | (32, 32, 2) → (32, 32, 2) | — | — |  |
-|  | WNO3d gradient-flow | (16, 16, 16, 1) → (16, 16, 16, 1) | — | — |  |
-| DiT | DiTBlock | (16, 32) tokens + (32,) cond → (16, 32) | 3.576e-07 | 5.117e-08 | [facebookresearch/DiT](https://github.com/facebookresearch/DiT) |
-| GNOT | LinearAttention | (1, 12, 32) → (1, 12, 32) | 5.960e-08 | 1.269e-07 | [HaoZhongkai/GNOT](https://github.com/HaoZhongkai/GNOT) |
-|  | LinearCrossAttention | (1, 10, 32) query + 2×(1, 16, 32) branches → (1, 10, 32) | 1.192e-07 | 1.179e-07 |  |
-|  | CrossAttentionBlock | (1, 10, 32) query + 2×(1, 16, 32) branches → (1, 10, 32) | 1.725e-04 | 5.043e-05 |  |
-| GAOT | (a) linear / no attn / no geoembed | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 1.162e-05 | 1.790e-05 | [camlab-ethz/GAOT](https://github.com/camlab-ethz/GAOT) |
-|  | (b) linear / cosine attn / no geoembed | same | 8.583e-06 | 1.587e-05 |  |
-|  | (c1) linear / dot_product attn / no geoembed | same | 2.518e-05 | 3.804e-05 |  |
-|  | (c2) linear / cosine attn / geoembed=statistical | same | 5.913e-05 | 1.136e-04 |  |
-|  | (c) linear / dot_product attn / geoembed=statistical | same | 6.774e-05 | 7.970e-05 |  |
-|  | (d) linear / cosine attn / geoembed=pointnet/mean | same | 1.573e-05 | 1.891e-04 |  |
-|  | (e) linear / cosine attn / geoembed=statistical / 5 layers | same | 5.858e-05 | 2.357e-04 |  |
+| DiT | DiTBlock (upstream conv.) | (16, 32) tokens + (32,) cond → (16, 32) | 2.980e-07 | 5.244e-08 | [facebookresearch/DiT](https://github.com/facebookresearch/DiT) |
+| GNOT | LinearAttention | (1, 12, 32) → (1, 12, 32) | 5.960e-08 | 1.054e-07 | [HaoZhongkai/GNOT](https://github.com/HaoZhongkai/GNOT) |
+|  | LinearCrossAttention | (1, 10, 32) query + 2×(1, 16, 32) branches → (1, 10, 32) | 1.192e-07 | 1.009e-07 |  |
+|  | CrossAttentionBlock | (1, 10, 32) query + 2×(1, 16, 32) branches → (1, 10, 32) | 1.724e-04 | 5.044e-05 |  |
+| GAOT | (a) linear / no attn / no geoembed | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 7.451e-07 | 1.233e-06 | [camlab-ethz/GAOT](https://github.com/camlab-ethz/GAOT) |
+|  | (b) linear / cosine attn / no geoembed | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 7.451e-07 | 1.236e-06 |  |
+|  | (c1) linear / dot_product attn / no geoembed | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 1.013e-06 | 1.547e-06 |  |
+|  | (c2) linear / cosine attn / geoembed=statistical | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 1.878e-06 | 5.371e-06 |  |
+|  | (c) linear / dot_product attn / geoembed=statistical | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 8.941e-07 | 1.092e-06 |  |
+|  | (d) linear / cosine attn / geoembed=pointnet/mean | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 2.198e-07 | 2.352e-06 |  |
+|  | (e) linear / cosine attn / geoembed=statistical / 5 layers | (40, 2) phys / 8×8 latent / 20 query (vmap B=3) → (3, 20, 1) | 4.917e-07 | 1.846e-06 |  |
+| UNO | UNO1d | (24, 2) → (24, 1) | 4.284e-08 | 7.804e-07 | [neuraloperator/neuraloperator](https://github.com/neuraloperator/neuraloperator) |
+|  | UNO2d | (16, 16, 2) → (16, 16, 1) | 1.490e-07 | 3.162e-07 |  |
+|  | UNO3d | (12, 12, 12, 2) → (12, 12, 12, 1) | 5.960e-08 | 2.619e-06 |  |
+| LNO | LNO3d | (8, 8, 8, 1) → (8, 8, 8, 1) | 6.184e-06 | 2.137e-05 | [qianyingcao/Laplace-Neural-Operator](https://github.com/qianyingcao/Laplace-Neural-Operator) |
+|  | LNO3d | (8, 8, 8, 1) → (10, 6, 8, 1) | 4.500e-06 | 3.389e-06 |  |
+|  | LNO1d[1D_Duffing_c0,sin] | (64, 1) → (64, 1) | 2.861e-06 | 3.206e-06 |  |
+|  | LNO1d[1D_Pendulum_c0,grid,sin] | (64, 1) + grid → (64, 1) | 1.013e-06 | 7.330e-07 |  |
+|  | LNO1d[1D_Lorenz_rho5,grid,tanh] | (64, 1) + grid → (64, 1) | 2.384e-07 | 3.432e-07 |  |
+|  | LNO1d[1D_Duffing_c05,sin] | (48, 1) → (48, 1) | 9.179e-06 | 6.699e-06 |  |
+|  | LNO2d[2D_Beam] | (16, 16, 1) → (16, 16, 1) | 1.365e-05 | 2.720e-05 |  |
+|  | LNO2d[2D_Beam] | (16, 16, 1) → (12, 10, 1) | 3.515e-05 | 3.634e-05 |  |
+| AFNO | AFNO2D 16x16 C32 blocks4 thr0.01 | (16, 16, 32) → (16, 16, 32) | 1.192e-07 | 5.451e-09 | [NVlabs/AFNO-transformer](https://github.com/NVlabs/AFNO-transformer) |
+|  | AFNO2D 16x16 C32 blocks4 thr0.0 | (16, 16, 32) → (16, 16, 32) | 2.384e-07 | 9.530e-09 |  |
+|  | AFNO2D 15x17 C16 blocks4 thr0.01 | (15, 17, 16) → (15, 17, 16) | 1.192e-07 | 9.480e-09 |  |
+|  | AFNO2D 32x24 C64 blocks8 thr0.01 | (32, 24, 64) → (32, 24, 64) | 2.384e-07 | 9.347e-09 |  |
+|  | AFNO2D 8x8 C16 blocks2 thr0.01 | (8, 8, 16) → (8, 8, 16) | 1.192e-07 | 9.001e-09 |  |
+|  | AFNO1D N32 C32 blocks4 thr0.01 act=relu | (32, 32) → (32, 32) | 1.192e-07 | 8.938e-09 |  |
+|  | AFNO1D N32 C32 blocks4 thr0.0 act=gelu | (32, 32) → (32, 32) | 1.192e-07 | 9.466e-09 |  |
+|  | AFNO1D N16 C16 blocks2 thr0.01 act=relu | (16, 16) → (16, 16) | 1.192e-07 | 9.940e-09 |  |
+|  | AFNO1D N48 C64 blocks8 thr0.01 act=relu | (48, 64) → (48, 64) | 1.192e-07 | 9.983e-09 |  |
+|  | AFNO1D N31 C32 blocks4 thr0.0 act=gelu | (31, 32) → (31, 32) | 1.192e-07 | 1.169e-08 |  |
+|  | AFNO3D 8x8x8 C32 blocks4 thr0.01 act=relu (naive, experimental) | (8, 8, 8, 32) → (8, 8, 8, 32) | 2.384e-07 | 9.364e-09 |  |
+|  | AFNO3D 8x8x8 C32 blocks4 thr0.0 act=gelu (naive, experimental) | (8, 8, 8, 32) → (8, 8, 8, 32) | 2.384e-07 | 1.086e-08 |  |
+|  | AFNO3D 6x7x9 C16 blocks4 thr0.01 act=relu (naive, experimental) | (6, 7, 9, 16) → (6, 7, 9, 16) | 1.192e-07 | 8.346e-09 |  |
+|  | AFNO3D 12x10x8 C64 blocks8 thr0.0 act=gelu (naive, experimental) | (12, 10, 8, 64) → (12, 10, 8, 64) | 2.384e-07 | 1.222e-08 |  |
+|  | AFNO2D self-consistency (vs jax_dpot) | (16, 16, 32) → (16, 16, 32) | 0.000e+00 | 0.000e+00 |  |
+| PDE-Refiner | PDERefiner denoise h16 16x16 t=2 | (2, 16, 16, 1) + t, z → (1, 16, 16, 1) | 5.960e-08 | 3.947e-07 | [microsoft/pdearena](https://github.com/microsoft/pdearena) |
+|  | PDERefiner denoise h32 16x16 t=0 | (2, 16, 16, 1) + t, z → (1, 16, 16, 1) | 1.341e-07 | 3.638e-07 |  |
+|  | PDERefiner denoise h8 8x8 t=3 | (2, 8, 8, 1) + t, z → (1, 8, 8, 1) | 7.264e-08 | 6.352e-07 |  |
+|  | PDERefiner rollout h8 8x8 | (1, 8, 8, 1) history + noise (3 steps) → (1, 8, 8, 1) | 5.215e-08 | 1.636e-07 |  |
+|  | PDERefiner denoise h64 128 t=2 | (2, 128, 1) + t, z (scalar_2) → (1, 128, 1) | 2.384e-07 | 6.464e-07 |  |
+|  | PDERefiner denoise h64 64 t=0 | (2, 64, 1) + t, z (scalar_2) → (1, 64, 1) | 1.788e-07 | 3.795e-07 |  |
+|  | PDERefiner denoise h8 64 t=3 | (2, 64, 1) + t, z → (1, 64, 1) | 4.470e-08 | 2.181e-07 |  |
+|  | PDERefiner denoise h8 64 t=1 | (2, 64, 1) + t, z (mid_attn) → (1, 64, 1) | 5.215e-08 | 3.134e-07 |  |
+|  | PDERefiner rollout h8 64 | (1, 64, 1) history + noise (3 steps) → (1, 64, 1) | 4.470e-08 | 1.556e-07 |  |
+|  | PDERefiner denoise h8 8x8x8 t=2 (naive, experimental) | (2, 8, 8, 8, 1) + t, z → (1, 8, 8, 8, 1) | 1.416e-07 | 6.695e-07 |  |
+|  | PDERefiner denoise h16 8x8x8 t=0 (naive, experimental) | (2, 8, 8, 8, 1) + t, z → (1, 8, 8, 8, 1) | 1.490e-07 | 4.795e-07 |  |
+|  | PDERefiner rollout h8 8x8x8 (naive, experimental) | (1, 8, 8, 8, 1) history + noise (3 steps) → (1, 8, 8, 8, 1) | 1.118e-07 | 2.088e-07 |  |
 
 ¹ foundax's structured-2D input is `(16, 16, …)` channel-last; the parity output shape is flattened to `(256, 1)` only to match upstream's `(B, N, C)` layout for the diff. The foundax model returns `(16, 16, 1)` natively.
 
@@ -157,12 +198,16 @@ For every wired-up architecture we run a numerical-parity test that **instantiat
 - *DiT*: upstream `DiTBlock` against an Equinox port that mirrors upstream's design choices (SiLU + GELU-tanh + no-affine LN). foundax's user-facing `dit2d` uses different conventions by design (no class labels, exact GELU, no `learn_sigma`, no SiLU before the adaLN projections, adaLN-Zero on the gates only).
 - *GNOT*: upstream `LinearAttention`, `LinearCrossAttention`, and `CrossAttentionBlock` primitives. The full `CGPTNO.forward` needs `dgl` for graph batching, which the parity test bypasses via sys.modules stub.
 - *GAOT*: the full upstream `GAOT` model class end-to-end (MAGNO encoder → UViT → MAGNO decoder), across 7 attention/geoembed/depth configurations. This is one of the most complete comparisons in the table. The upstream repo carries no code license; no pretrained weights have been released.
+- *UNO*: the full upstream `neuralop.models.uno.UNO` end-to-end in all three dimensions (1-D linear, 2-D bicubic, and 3-D spectral resample paths all exercised). The oracle repo (`neuraloperator` @ a6648ee) is cloned locally under `og_repos/` (MIT, local-only numerical oracle, never vendored).
+- *LNO*: upstream `3D_shallow/LNO.py` (variant 1) plus the 1-D ODE and 2-D beam example classes embedded in the upstream `main.py` files, in all three dimensions. The oracle repo (`Laplace-Neural-Operator` @ 78c64ef) is cloned locally under `og_repos/` (MIT, local-only numerical oracle, never vendored).
+- *AFNO*: 1-D and 2-D upstream `AFNO` classes from the NVlabs repo (`AFNO-transformer` @ 941e924, **CC BY-NC-SA 4.0 — local oracle only, never redistributed**; see THIRD_PARTY_LICENSES), plus a bitwise self-consistency check against the in-house DPOT Equinox `AFNO2D`. The **3-D variant is experimental**: NVlabs ships no 3-D AFNO, so it is verified against an independently written naive PyTorch reference of the paper's equations (marked `(naive, experimental)` in the table — no upstream-parity claim).
+- *PDE-Refiner*: upstream pdearena conditioned U-Net denoisers (`twod_unet` 2-D, `oned_unet` 1-D KS config) plus the deterministic multi-step refinement rollout with identical seed + transferred noise. The oracle repo (`pdearena` @ 78a8b03) is cloned locally under `og_repos/` (MIT, local-only numerical oracle, never vendored). The **3-D variant is experimental**: pdearena has no conditioned 3-D U-Net, so it is verified against an independently written naive PyTorch reference (marked `(naive, experimental)` in the table — no upstream-parity claim).
 
 **Metric.** "Max abs diff" is element-wise `max(|pt − jax|)` on a forward pass with identical inputs and transferred weights. "Rel L2" is `‖pt − jax‖₂ / ‖pt‖₂` — the closest analog to a relative RMSE. All numerical values are at float32 noise floor.
 
 **Reproduce.** Install dev deps (`pixi install -e dev`), then either:
 - Generate the table from scratch: `pixi run --environment dev python scripts/parity_table.py`
-- Run the orchestrated Hydra pipeline: `pixi run verify 'models=[transolver,sfno,ffno,fno,wno,dit,gnot,gaot]'`
-- Per-model: `pixi run verify-transolver`, `verify-sfno`, `verify-ffno`, `verify-fno`, `verify-wno`, `verify-dit`, `verify-gnot`, `verify-gaot`
+- Run the orchestrated Hydra pipeline: `pixi run verify 'models=[transolver,sfno,ffno,fno,wno,dit,gnot,gaot,uno,lno,afno,pderefiner]'`
+- Per-model: `pixi run verify-transolver`, `verify-sfno`, `verify-ffno`, `verify-fno`, `verify-wno`, `verify-dit`, `verify-gnot`, `verify-gaot`, `verify-uno`, `verify-lno`, `verify-afno`, `verify-pderefiner`
 
 Compare-script source lives in `scripts/compare_<name>.py`; the shared PT→EQX weight-transfer helpers are in `scripts/_pt2eqx.py`.

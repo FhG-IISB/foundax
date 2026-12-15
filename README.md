@@ -80,6 +80,10 @@ Full list with paper references: [`docs/architectures.md`](docs/architectures.md
 | Transolver | `fx.transolver`, `fx.transolver2d/3d` | Wu et al., ICML 2024 — [arXiv:2402.02366](https://arxiv.org/abs/2402.02366) |
 | Spherical FNO | `fx.sfno2d` | Bonev et al., ICML 2023 — [arXiv:2306.03838](https://arxiv.org/abs/2306.03838) |
 | GAOT | `fx.gaot.S/M/L`, `fx.gaot_S/M/L` | Gao et al., NeurIPS 2025 — [arXiv:2505.18781](https://arxiv.org/abs/2505.18781) |
+| U-NO | `fx.uno`, `fx.uno1d/2d/3d` | Rahman et al., TMLR 2023 — [arXiv:2204.11127](https://arxiv.org/abs/2204.11127) |
+| Laplace Neural Operator | `fx.lno1d/2d/3d` | Cao, Goswami & Karniadakis 2024 — [arXiv:2303.10528](https://arxiv.org/abs/2303.10528) |
+| Adaptive FNO | `fx.afno1d/2d/3d` (`afno3d` experimental) | Guibas et al., NeurIPS 2021 — [arXiv:2111.13587](https://arxiv.org/abs/2111.13587) |
+| PDE-Refiner | `fx.pderefiner1d/2d/3d` (`pderefiner3d` experimental) | Lippe et al., NeurIPS 2023 — [arXiv:2308.05732](https://arxiv.org/abs/2308.05732) |
 
 ### Kolmogorov–Arnold Networks
 

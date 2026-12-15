@@ -72,6 +72,19 @@ PARAMS |= {
     "transolver2d": LINEAR | {"temperature", "placeholder"},
     "transolver3d": LINEAR | {"temperature", "placeholder"},
     "sfno2d": LINEAR | SPECTRAL_1D,
+    "uno": LINEAR | SPECTRAL_2D | {"conv_bias"},
+    "uno1d": LINEAR | SPECTRAL_1D | {"conv_bias"},
+    "uno2d": LINEAR | SPECTRAL_2D | {"conv_bias"},
+    "uno3d": LINEAR | SPECTRAL_3D | {"conv_bias"},
+    "lno1d": LINEAR | {"pole", "residue"},
+    "lno2d": LINEAR | {"pole1", "pole2", "residue"},
+    "lno3d": LINEAR | {"pole1", "pole2", "pole3", "residue"},
+    "afno1d": {"w1", "b1", "w2", "b2"},
+    "afno2d": {"w1", "b1", "w2", "b2"},
+    "afno3d": {"w1", "b1", "w2", "b2"},
+    "pderefiner1d": LINEAR,
+    "pderefiner2d": LINEAR,
+    "pderefiner3d": LINEAR,
 }
 PARAMS |= {"kan." + n: KAN_NET for n in KAN}
 PARAMS |= {

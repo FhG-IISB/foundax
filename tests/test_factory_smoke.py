@@ -261,6 +261,123 @@ CORE = {
         lambda: (_x(8, 16, 2),),
         (8, 16, 1),
     ),
+    "uno": (
+        lambda k: fx.uno(
+            2,
+            1,
+            n_dim=2,
+            hidden_channels=8,
+            lifting_channels=16,
+            projection_channels=16,
+            uno_out_channels=[8, 8, 16, 24],
+            uno_n_modes=[[4, 4]] * 4,
+            uno_scalings=[[1.0, 1.0], [0.5, 0.5], [1.0, 1.0], [2.0, 2.0]],
+            key=k,
+        ),
+        lambda: (_x(16, 16, 2),),
+        (16, 16, 1),
+    ),
+    "uno1d": (
+        lambda k: fx.uno1d(
+            2,
+            1,
+            hidden_channels=8,
+            lifting_channels=16,
+            projection_channels=16,
+            uno_out_channels=[8, 8, 16, 24],
+            uno_n_modes=[[4]] * 4,
+            uno_scalings=[[1.0], [0.5], [1.0], [2.0]],
+            key=k,
+        ),
+        lambda: (_x(24, 2),),
+        (24, 1),
+    ),
+    "uno2d": (
+        lambda k: fx.uno2d(
+            2,
+            1,
+            hidden_channels=8,
+            lifting_channels=16,
+            projection_channels=16,
+            uno_out_channels=[8, 8, 16, 24],
+            uno_n_modes=[[4, 4]] * 4,
+            uno_scalings=[[1.0, 1.0], [0.5, 0.5], [1.0, 1.0], [2.0, 2.0]],
+            key=k,
+        ),
+        lambda: (_x(16, 16, 2),),
+        (16, 16, 1),
+    ),
+    "uno3d": (
+        lambda k: fx.uno3d(
+            2,
+            1,
+            hidden_channels=8,
+            lifting_channels=16,
+            projection_channels=16,
+            uno_out_channels=[8, 8, 16, 24],
+            uno_n_modes=[[4, 4, 4]] * 4,
+            uno_scalings=[
+                [1.0, 1.0, 1.0],
+                [0.5, 0.5, 0.5],
+                [1.0, 1.0, 1.0],
+                [2.0, 2.0, 2.0],
+            ],
+            key=k,
+        ),
+        lambda: (_x(12, 12, 12, 2),),
+        (12, 12, 12, 1),
+    ),
+    "lno1d": (
+        lambda k: fx.lno1d(width=4, modes=16, key=k),
+        lambda: (_x(64, 1),),
+        (64, 1),
+    ),
+    "lno2d": (
+        lambda k: fx.lno2d(width=8, modes=(4, 4), hidden=32, key=k),
+        lambda: (_x(16, 16, 1),),
+        (16, 16, 1),
+    ),
+    "lno3d": (
+        lambda k: fx.lno3d(width=8, modes=(2, 2, 2), hidden=16, key=k),
+        lambda: (_x(8, 8, 8, 1),),
+        (8, 8, 8, 1),
+    ),
+    "afno1d": (
+        lambda k: fx.afno1d(width=16, num_blocks=4, key=k),
+        lambda: (_x(16, 16),),
+        (16, 16),
+    ),
+    "afno2d": (
+        lambda k: fx.afno2d(width=16, num_blocks=4, key=k),
+        lambda: (_x(8, 8, 16),),
+        (8, 8, 16),
+    ),
+    "afno3d": (
+        lambda k: fx.afno3d(width=8, num_blocks=4, key=k),
+        lambda: (_x(4, 4, 4, 8),),
+        (4, 4, 4, 8),
+    ),
+    "pderefiner1d": (
+        lambda k: fx.pderefiner1d(
+            hidden_channels=8, ch_mults=(1, 2), n_blocks=1, key=k
+        ),
+        lambda: (_x(2, 16, 1), jnp.array(2.0), jnp.asarray([0.001, 0.002])),
+        (1, 16, 1),
+    ),
+    "pderefiner2d": (
+        lambda k: fx.pderefiner2d(
+            hidden_channels=8, ch_mults=(1, 2), n_blocks=1, key=k
+        ),
+        lambda: (_x(2, 8, 8, 1), jnp.array(2.0), jnp.float32(0.001)),
+        (1, 8, 8, 1),
+    ),
+    "pderefiner3d": (
+        lambda k: fx.pderefiner3d(
+            hidden_channels=8, ch_mults=(1, 2), n_blocks=1, key=k
+        ),
+        lambda: (_x(2, 4, 4, 4, 1), jnp.array(2.0), jnp.float32(0.001)),
+        (1, 4, 4, 4, 1),
+    ),
 }
 
 _KAN_NETS = [

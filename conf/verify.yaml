@@ -21,6 +21,10 @@ models:
   - gnot
   - geofno
   - timesfm
+  - uno
+  - lno
+  - afno
+  - pderefiner
 
 # Root for downloaded/cloned artefacts
 outdir: ${hydra:runtime.cwd}/verify_output

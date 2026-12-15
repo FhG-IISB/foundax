@@ -4,6 +4,14 @@ All notable changes to foundax are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+- `fx.uno` / `fx.uno1d` / `fx.uno2d` / `fx.uno3d`: U-NO (Rahman et al., TMLR 2023, arXiv:2204.11127) — U-shaped encoder–decoder over the FNO spectral stack with horizontal skips and spectral / bicubic / linear resampling. Numerical parity vs `neuralop.models.uno.UNO` (og_repos/neuraloperator @ a6648ee, MIT, local oracle) at ≤2e-4 (max abs ~1e-7). Structural tests in `tests/test_uno.py`; `pixi run -e dev verify-uno`.
+- `fx.lno1d` / `fx.lno2d` / `fx.lno3d`: LNO (Cao, Goswami & Karniadakis, Nature MI 2024, arXiv:2303.10528) — Laplace transform along the time axis with trainable poles/residues (upstream variant 1). Numerical parity vs `3D_shallow/LNO.py` + the 1-D/2-D example `main.py` classes (og_repos/Laplace-Neural-Operator @ 78c64ef, MIT, local oracle) at ≤2e-4. Structural tests in `tests/test_lno.py`; `pixi run -e dev verify-lno`.
+- `fx.afno1d` / `fx.afno2d` / `fx.afno3d`: standalone Adaptive FNO (Guibas et al., NeurIPS 2021, arXiv:2111.13587), generalized from the in-house DPOT Equinox AFNO2D (keeps the CHANGELOG 0.2.1 Hermitian irfft projection fix). 1-D/2-D numerical parity vs the NVlabs oracle (og_repos/AFNO-transformer @ 941e924, CC BY-NC-SA 4.0, **local oracle only, never redistributed**) at ≤2e-4. `afno3d` is **experimental**: NVlabs ships only 1-D/2-D, so it is verified against an independently written naive PyTorch reference of the paper's equations (labeled experimental, no upstream-parity claim). Structural tests in `tests/test_afno.py`; `pixi run -e dev verify-afno`.
+- `fx.pderefiner1d` / `fx.pderefiner2d` / `fx.pderefiner3d`: PDE-Refiner learned part (Lippe et al., NeurIPS 2023, arXiv:2308.05732) — conditioned U-Net denoiser + deterministic DDPM refinement loop. 1-D/2-D numerical parity vs pdearena's `oned_unet` / `twod_unet` (og_repos/pdearena @ 78a8b03, MIT, local oracle) at ≤2e-4. `pderefiner3d` is **experimental**: pdearena has no conditioned 3-D U-Net, so it is verified against an independently written naive PyTorch reference (labeled experimental, no upstream-parity claim). Structural tests in `tests/test_pderefiner.py`; `pixi run -e dev verify-pderefiner`.
+- Parity pipeline wiring: `uno`, `lno`, `afno`, `pderefiner` added to `conf/verify.yaml`; `verify-uno` / `verify-lno` / `verify-afno` / `verify-pderefiner` pixi tasks; `scripts/compare.py` and `scripts/convert.py` dispatcher branches; `scripts/parity_table.py` rows (experimental 3-D cases visibly annotated).
+- `THIRD_PARTY_LICENSES`: the four oracle repositories documented as local-only verification references with pinned SHAs (neuraloperator a6648ee, Laplace-Neural-Operator 78c64ef, AFNO-transformer 941e924, pdearena 78a8b03).
+
 ## [0.2.1] - 2026-11-28
 
 ### Added
